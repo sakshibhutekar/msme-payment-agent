@@ -6,6 +6,7 @@ from datetime import date
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
+from urllib.parse import quote
 
 import kipps
 from logic import read_reply
@@ -133,6 +134,17 @@ def tick(today: date | None = None):
             con.execute("UPDATE invoices SET reminded=? WHERE id=?", (t, i["id"]))
     return {"reminders": len(due), "broken_promises": len(late)}
 
+def receipt_text(name, number, amount, left):
+    text = f"Hello {name}, we received Rs {amount:,.0f} for invoice {number}. "
+    if left <= 0:
+        return text + "Your invoice is now fully paid. Balance: Rs 0. Thank you!"
+    text += f"Balance remaining: Rs {left:,.0f}."
+    upi = os.getenv("UPI_ID")
+    if upi:
+        shop = quote(os.getenv("SHOP_NAME", "Shop"))
+        text += f" Pay the balance here: upi://pay?pa={quote(upi)}&pn={shop}&am={left:.2f}&cu=INR&tn={quote(number)}"
+    return text
+
 @app.post("/payment/{number}")
 def payment(number: str, amount: float | None = None, today: date | None = None):
     t = (today or date.today()).isoformat()
@@ -152,7 +164,9 @@ def payment(number: str, amount: float | None = None, today: date | None = None)
             con.execute("UPDATE invoices SET paid_amount=?, status='paid' WHERE id=?", (new_paid, i["id"]))
         else:
             con.execute("UPDATE invoices SET paid_amount=? WHERE id=?", (new_paid, i["id"]))
-    return {"paid_so_far": new_paid, "balance": max(left, 0)}
+        name = con.execute("SELECT name FROM debtors WHERE phone=?", (i["phone"],)).fetchone()["name"]
+        send(con, i["phone"], receipt_text(name, number, amount, left))
+        return {"paid_so_far": new_paid, "balance": max(left, 0)}
 
 @app.get("/status")
 def status():
