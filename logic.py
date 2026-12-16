@@ -4,6 +4,9 @@ from datetime import date, timedelta
 
 DISPUTE = {"wrong", "galat", "dispute", "damaged", "defective", "kharab", "nahi", "nahin",
            "not", "never", "cant", "cannot", "wont", "गलत", "नहीं"}
+SENSITIVE = {"died", "death", "dead", "funeral", "hospital", "sick", "ill", "unwell", "illness",
+             "accident", "bimar", "bimaar", "beemar", "nidhan", "mrityu", "guzar", "antim",
+             "अस्पताल", "बीमार", "निधन"}
 PAID = ("paid", "transferred", "kar diya", "bhej diya", "ho gaya", "कर दिया")
 DAYS = [("monday", "somvar", "सोमवार"), ("tuesday", "mangalvar", "मंगलवार"),
         ("wednesday", "budhvar", "बुधवार"), ("thursday", "guruvar", "गुरुवार"),
@@ -36,6 +39,8 @@ def promise_date(words, today):
 def read_reply(text, today):
     words = tokens(text)
     joined = f" {' '.join(words)} "
+    if SENSITIVE & set(words) or " passed away " in joined:
+        return "sensitive", None
     if DISPUTE & set(words):
         return "disputed", None
     if any(f" {p} " in joined for p in PAID):

@@ -25,10 +25,11 @@ def db():
     con = sqlite3.connect("agent.db")
     con.row_factory = sqlite3.Row
     con.executescript("""
-    CREATE TABLE IF NOT EXISTS debtors(phone TEXT PRIMARY KEY, name TEXT, score INT DEFAULT 100, broken INT DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS debtors(phone TEXT PRIMARY KEY, name TEXT, score INT DEFAULT 100, broken INT DEFAULT 0, paused INT DEFAULT 0);
     CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY, phone TEXT, number TEXT UNIQUE, amount REAL,
                   due TEXT, status TEXT DEFAULT 'pending', promise TEXT, reminded TEXT, paid_amount REAL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, message_id TEXT UNIQUE, phone TEXT, direction TEXT, body TEXT);
+        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
     """)
     try:
         with con:
@@ -70,6 +71,10 @@ def reply(r: Reply):
         if not new:
             return {"result": "duplicate ignored"}
         status, promised = read_reply(r.text, today)
+        if status == "sensitive":
+            con.execute("UPDATE debtors SET paused=1 WHERE phone=?", (r.phone,))
+            con.execute(f"UPDATE invoices SET status='escalated', promise=NULL WHERE phone=? AND status IN {OPEN}", (r.phone,))
+            return {"result": "sensitive: paused, no message sent, owner should handle"}
         changed = con.execute(f"UPDATE invoices SET status=?, promise=? WHERE phone=? AND status IN {OPEN}",
                               (status, promised and promised.isoformat(), r.phone)).rowcount
         if not changed:
@@ -110,7 +115,10 @@ def tick(today: date | None = None):
     today = today or date.today()
     t = today.isoformat()
     with db() as con:
-        late = con.execute("SELECT DISTINCT phone FROM invoices WHERE status='promised' AND promise<?", (t,)).fetchall()
+        shop = con.execute("SELECT value FROM settings WHERE key='shop_paused'").fetchone()
+        if shop and shop["value"] == "1":
+            return {"reminders": 0, "broken_promises": 0, "paused": "shop"}
+        late = con.execute("SELECT DISTINCT phone FROM invoices WHERE status='promised' AND promise<? AND phone NOT IN (SELECT phone FROM debtors WHERE paused=1)", (t,)).fetchall()
         for row in late:
             p = row["phone"]
             con.execute("UPDATE debtors SET score=MAX(score-20,0), broken=broken+1 WHERE phone=?", (p,))
@@ -118,7 +126,8 @@ def tick(today: date | None = None):
             con.execute("UPDATE invoices SET status=?, promise=NULL WHERE phone=? AND status='promised' AND promise<?",
                         ("escalated" if broken >= 3 else "pending", p, t))
         due = con.execute("""SELECT i.*, d.name, d.score FROM invoices i JOIN debtors d USING(phone)
-            WHERE status='pending' AND due<=? AND (reminded IS NULL OR reminded<?)""", (t, t)).fetchall()
+            WHERE status='pending' AND due<=? AND (reminded IS NULL OR reminded<?)
+            AND i.phone NOT IN (SELECT phone FROM debtors WHERE paused=1)""", (t, t)).fetchall()
         for i in due:
             send(con, i["phone"], reminder_text(i))
             con.execute("UPDATE invoices SET reminded=? WHERE id=?", (t, i["id"]))
@@ -150,3 +159,19 @@ def status():
     with db() as con:
         return {name: [dict(r) for r in con.execute(f"SELECT * FROM {name}")]
                 for name in ("debtors", "invoices", "messages")}
+
+@app.post("/pause/{phone}")
+def pause(phone: str, on: bool = True):
+    with db() as con:
+        if not con.execute("SELECT 1 FROM debtors WHERE phone=?", (phone,)).fetchone():
+            raise HTTPException(404, "no such customer")
+        con.execute("UPDATE debtors SET paused=? WHERE phone=?", (int(on), phone))
+        if not on:
+            con.execute("UPDATE invoices SET status='pending' WHERE phone=? AND status='escalated'", (phone,))
+    return {"phone": phone, "paused": on}
+
+@app.post("/pause-shop")
+def pause_shop(on: bool = True):
+    with db() as con:
+        con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('shop_paused',?)", (str(int(on)),))
+    return {"shop_paused": on}
