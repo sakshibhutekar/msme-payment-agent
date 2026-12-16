@@ -27,7 +27,7 @@ def db():
     con.executescript("""
     CREATE TABLE IF NOT EXISTS debtors(phone TEXT PRIMARY KEY, name TEXT, score INT DEFAULT 100, broken INT DEFAULT 0);
     CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY, phone TEXT, number TEXT UNIQUE, amount REAL,
-      due TEXT, status TEXT DEFAULT 'pending', promise TEXT, reminded TEXT);
+                  due TEXT, status TEXT DEFAULT 'pending', promise TEXT, reminded TEXT, paid_amount REAL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, message_id TEXT UNIQUE, phone TEXT, direction TEXT, body TEXT);
     """)
     try:
@@ -93,22 +93,31 @@ def tick(today: date | None = None):
         due = con.execute("""SELECT i.*, d.name FROM invoices i JOIN debtors d USING(phone)
             WHERE status='pending' AND due<=? AND (reminded IS NULL OR reminded<?)""", (t, t)).fetchall()
         for i in due:
-            send(con, i["phone"], f"Hello {i['name']}, payment of Rs {i['amount']:,.0f} for invoice "
+            send(con, i["phone"], f"Hello {i['name']}, payment of Rs {i['amount'] - i['paid_amount']:,.0f} for invoice "
                                   f"{i['number']} was due on {i['due']}. When can we expect it?")
             con.execute("UPDATE invoices SET reminded=? WHERE id=?", (t, i["id"]))
     return {"reminders": len(due), "broken_promises": len(late)}
 
-@app.post("/paid/{number}")
-def paid(number: str, today: date | None = None):
+@app.post("/payment/{number}")
+def payment(number: str, amount: float | None = None, today: date | None = None):
     t = (today or date.today()).isoformat()
     with db() as con:
         i = con.execute("SELECT * FROM invoices WHERE number=? AND status!='paid'", (number,)).fetchone()
         if not i:
             raise HTTPException(404, "no unpaid invoice with that number")
-        if i["status"] == "promised" and t <= i["promise"]:
-            con.execute("UPDATE debtors SET score=MIN(score+5,100) WHERE phone=?", (i["phone"],))
-        con.execute("UPDATE invoices SET status='paid' WHERE id=?", (i["id"],))
-    return {"result": "paid"}
+        balance = round(i["amount"] - i["paid_amount"], 2)
+        amount = balance if amount is None else amount
+        if amount <= 0 or amount > balance:
+            raise HTTPException(400, f"amount must be between 0 and {balance}")
+        new_paid = i["paid_amount"] + amount
+        left = round(i["amount"] - new_paid, 2)
+        if left <= 0:
+            if i["status"] == "promised" and t <= i["promise"]:
+                con.execute("UPDATE debtors SET score=MIN(score+5,100) WHERE phone=?", (i["phone"],))
+            con.execute("UPDATE invoices SET paid_amount=?, status='paid' WHERE id=?", (new_paid, i["id"]))
+        else:
+            con.execute("UPDATE invoices SET paid_amount=? WHERE id=?", (new_paid, i["id"]))
+    return {"paid_so_far": new_paid, "balance": max(left, 0)}
 
 @app.get("/status")
 def status():
