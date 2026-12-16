@@ -78,6 +78,33 @@ def reply(r: Reply):
              else "Thank you. A team member will check this and get back to you.")
     return {"result": status, "promise": promised}
 
+def reminder_text(i):
+    left = f"Rs {i['amount'] - i['paid_amount']:,.0f}"
+    if i["score"] >= 100:
+        return (f"Hello {i['name']}, a gentle reminder: {left} for invoice {i['number']} "
+                f"was due on {i['due']}. If you have already paid, please ignore this. "
+                f"When can we expect it?")
+    if i["score"] >= 70:
+        return (f"Hello {i['name']}, payment of {left} for invoice {i['number']} "
+                f"was due on {i['due']}. When can we expect it?")
+    return (f"Hello {i['name']}, {left} for invoice {i['number']} is overdue since "
+            f"{i['due']}. Please pay today or tell us the exact date you will pay. "
+            f"If there is a problem with the invoice, reply and we will check it.")
+
+def reminder_text(i):
+    left = f"Rs {i['amount'] - i['paid_amount']:,.0f}"
+    if i["score"] >= 100:
+        return (f"Hello {i['name']}, a gentle reminder: {left} for invoice {i['number']} "
+                f"was due on {i['due']}. If you have already paid, please ignore this. "
+                f"When can we expect it?")
+    if i["score"] >= 70:
+        return (f"Hello {i['name']}, payment of {left} for invoice {i['number']} "
+                f"was due on {i['due']}. When can we expect it?")
+    return (f"Hello {i['name']}, {left} for invoice {i['number']} is overdue since "
+            f"{i['due']}. Please pay today or tell us the exact date you will pay. "
+            f"If there is a problem with the invoice, reply and we will check it.")
+
+
 @app.post("/tick")
 def tick(today: date | None = None):
     today = today or date.today()
@@ -89,12 +116,11 @@ def tick(today: date | None = None):
             con.execute("UPDATE debtors SET score=MAX(score-20,0), broken=broken+1 WHERE phone=?", (p,))
             broken = con.execute("SELECT broken FROM debtors WHERE phone=?", (p,)).fetchone()[0]
             con.execute("UPDATE invoices SET status=?, promise=NULL WHERE phone=? AND status='promised' AND promise<?",
-                        ("escalated" if broken >= 2 else "pending", p, t))
-        due = con.execute("""SELECT i.*, d.name FROM invoices i JOIN debtors d USING(phone)
+                        ("escalated" if broken >= 3 else "pending", p, t))
+        due = con.execute("""SELECT i.*, d.name, d.score FROM invoices i JOIN debtors d USING(phone)
             WHERE status='pending' AND due<=? AND (reminded IS NULL OR reminded<?)""", (t, t)).fetchall()
         for i in due:
-            send(con, i["phone"], f"Hello {i['name']}, payment of Rs {i['amount'] - i['paid_amount']:,.0f} for invoice "
-                                  f"{i['number']} was due on {i['due']}. When can we expect it?")
+            send(con, i["phone"], reminder_text(i))
             con.execute("UPDATE invoices SET reminded=? WHERE id=?", (t, i["id"]))
     return {"reminders": len(due), "broken_promises": len(late)}
 
