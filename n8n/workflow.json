@@ -1,0 +1,6 @@
+{"name":"MSME payment agent","nodes":[
+{"id":"1","name":"Daily 10am","type":"n8n-nodes-base.scheduleTrigger","typeVersion":1.2,"position":[0,0],"parameters":{"rule":{"interval":[{"triggerAtHour":10}]}}},
+{"id":"2","name":"Send reminders","type":"n8n-nodes-base.httpRequest","typeVersion":4.2,"position":[240,0],"parameters":{"method":"POST","url":"http://localhost:8000/tick"}},
+{"id":"3","name":"Incoming reply","type":"n8n-nodes-base.webhook","typeVersion":2,"position":[0,200],"parameters":{"httpMethod":"POST","path":"payment-reply"}},
+{"id":"4","name":"Process reply","type":"n8n-nodes-base.httpRequest","typeVersion":4.2,"position":[240,200],"parameters":{"method":"POST","url":"http://localhost:8000/reply","sendBody":true,"specifyBody":"json","jsonBody":"={{ JSON.stringify($json.body) }}"}}
+],"connections":{"Daily 10am":{"main":[[{"node":"Send reminders","type":"main","index":0}]]},"Incoming reply":{"main":[[{"node":"Process reply","type":"main","index":0}]]}}}

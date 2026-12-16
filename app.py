@@ -1,0 +1,117 @@
+import os
+import sqlite3
+from contextlib import contextmanager
+from datetime import date
+
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel
+
+import kipps
+from logic import read_reply
+
+load_dotenv()
+OPEN = "('pending','promised')"
+
+def check(x_app_secret: str = Header("")):
+    secret = os.getenv("APP_SECRET")
+    if secret and x_app_secret != secret:
+        raise HTTPException(401, "bad secret")
+
+app = FastAPI(title="MSME Payment Agent", dependencies=[Depends(check)])
+
+@contextmanager
+def db():
+    con = sqlite3.connect("agent.db")
+    con.row_factory = sqlite3.Row
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS debtors(phone TEXT PRIMARY KEY, name TEXT, score INT DEFAULT 100, broken INT DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY, phone TEXT, number TEXT UNIQUE, amount REAL,
+      due TEXT, status TEXT DEFAULT 'pending', promise TEXT, reminded TEXT);
+    CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, message_id TEXT UNIQUE, phone TEXT, direction TEXT, body TEXT);
+    """)
+    try:
+        with con:
+            yield con
+    finally:
+        con.close()
+
+def send(con, phone, text):
+    kipps.send_whatsapp(phone, text)
+    con.execute("INSERT INTO messages(phone,direction,body) VALUES(?,'out',?)", (phone, text))
+
+class Invoice(BaseModel):
+    name: str
+    phone: str
+    number: str
+    amount: float
+    due: date
+
+class Reply(BaseModel):
+    phone: str
+    text: str
+    message_id: str
+    today: date | None = None
+
+@app.post("/invoices")
+def add_invoice(i: Invoice):
+    with db() as con:
+        con.execute("INSERT OR IGNORE INTO debtors(phone,name) VALUES(?,?)", (i.phone, i.name))
+        added = con.execute("INSERT OR IGNORE INTO invoices(phone,number,amount,due) VALUES(?,?,?,?)",
+                            (i.phone, i.number, i.amount, i.due.isoformat())).rowcount
+    return {"added": bool(added), "kipps": kipps.sync_contact(i.name, i.phone)}
+
+@app.post("/reply")
+def reply(r: Reply):
+    today = r.today or date.today()
+    with db() as con:
+        new = con.execute("INSERT OR IGNORE INTO messages(message_id,phone,direction,body) VALUES(?,?,'in',?)",
+                          (r.message_id, r.phone, r.text)).rowcount
+        if not new:
+            return {"result": "duplicate ignored"}
+        status, promised = read_reply(r.text, today)
+        changed = con.execute(f"UPDATE invoices SET status=?, promise=? WHERE phone=? AND status IN {OPEN}",
+                              (status, promised and promised.isoformat(), r.phone)).rowcount
+        if not changed:
+            return {"result": "no open invoice, check manually"}
+        send(con, r.phone, f"Thank you. We have noted payment by {promised:%d %b}." if promised
+             else "Thank you. A team member will check this and get back to you.")
+    return {"result": status, "promise": promised}
+
+@app.post("/tick")
+def tick(today: date | None = None):
+    today = today or date.today()
+    t = today.isoformat()
+    with db() as con:
+        late = con.execute("SELECT DISTINCT phone FROM invoices WHERE status='promised' AND promise<?", (t,)).fetchall()
+        for row in late:
+            p = row["phone"]
+            con.execute("UPDATE debtors SET score=MAX(score-20,0), broken=broken+1 WHERE phone=?", (p,))
+            broken = con.execute("SELECT broken FROM debtors WHERE phone=?", (p,)).fetchone()[0]
+            con.execute("UPDATE invoices SET status=?, promise=NULL WHERE phone=? AND status='promised' AND promise<?",
+                        ("escalated" if broken >= 2 else "pending", p, t))
+        due = con.execute("""SELECT i.*, d.name FROM invoices i JOIN debtors d USING(phone)
+            WHERE status='pending' AND due<=? AND (reminded IS NULL OR reminded<?)""", (t, t)).fetchall()
+        for i in due:
+            send(con, i["phone"], f"Hello {i['name']}, payment of Rs {i['amount']:,.0f} for invoice "
+                                  f"{i['number']} was due on {i['due']}. When can we expect it?")
+            con.execute("UPDATE invoices SET reminded=? WHERE id=?", (t, i["id"]))
+    return {"reminders": len(due), "broken_promises": len(late)}
+
+@app.post("/paid/{number}")
+def paid(number: str, today: date | None = None):
+    t = (today or date.today()).isoformat()
+    with db() as con:
+        i = con.execute("SELECT * FROM invoices WHERE number=? AND status!='paid'", (number,)).fetchone()
+        if not i:
+            raise HTTPException(404, "no unpaid invoice with that number")
+        if i["status"] == "promised" and t <= i["promise"]:
+            con.execute("UPDATE debtors SET score=MIN(score+5,100) WHERE phone=?", (i["phone"],))
+        con.execute("UPDATE invoices SET status='paid' WHERE id=?", (i["id"],))
+    return {"result": "paid"}
+
+@app.get("/status")
+def status():
+    with db() as con:
+        return {name: [dict(r) for r in con.execute(f"SELECT * FROM {name}")]
+                for name in ("debtors", "invoices", "messages")}
