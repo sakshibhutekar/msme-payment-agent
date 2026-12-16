@@ -31,12 +31,16 @@ def db():
                   due TEXT, status TEXT DEFAULT 'pending', promise TEXT, reminded TEXT, paid_amount REAL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, message_id TEXT UNIQUE, phone TEXT, direction TEXT, body TEXT);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+           CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, kind TEXT, phone TEXT, detail TEXT);
     """)
     try:
         with con:
             yield con
     finally:
         con.close()
+
+def log_event(con, kind, phone, detail=""):
+    con.execute("INSERT INTO events(kind,phone,detail) VALUES(?,?,?)", (kind, phone, detail))
 
 def send(con, phone, text):
     kipps.send_whatsapp(phone, text)
@@ -75,11 +79,13 @@ def reply(r: Reply):
         if status == "sensitive":
             con.execute("UPDATE debtors SET paused=1 WHERE phone=?", (r.phone,))
             con.execute(f"UPDATE invoices SET status='escalated', promise=NULL WHERE phone=? AND status IN {OPEN}", (r.phone,))
+            log_event(con, "sensitive", r.phone, r.text)
             return {"result": "sensitive: paused, no message sent, owner should handle"}
         changed = con.execute(f"UPDATE invoices SET status=?, promise=? WHERE phone=? AND status IN {OPEN}",
                               (status, promised and promised.isoformat(), r.phone)).rowcount
         if not changed:
             return {"result": "no open invoice, check manually"}
+        log_event(con, status, r.phone, r.text)
         send(con, r.phone, f"Thank you. We have noted payment by {promised:%d %b}." if promised
              else "Thank you. A team member will check this and get back to you.")
     return {"result": status, "promise": promised}
@@ -122,6 +128,7 @@ def tick(today: date | None = None):
         late = con.execute("SELECT DISTINCT phone FROM invoices WHERE status='promised' AND promise<? AND phone NOT IN (SELECT phone FROM debtors WHERE paused=1)", (t,)).fetchall()
         for row in late:
             p = row["phone"]
+            log_event(con, "broken_promise", p, "promise date passed")
             con.execute("UPDATE debtors SET score=MAX(score-20,0), broken=broken+1 WHERE phone=?", (p,))
             broken = con.execute("SELECT broken FROM debtors WHERE phone=?", (p,)).fetchone()[0]
             con.execute("UPDATE invoices SET status=?, promise=NULL WHERE phone=? AND status='promised' AND promise<?",
@@ -166,6 +173,7 @@ def payment(number: str, amount: float | None = None, today: date | None = None)
             con.execute("UPDATE invoices SET paid_amount=? WHERE id=?", (new_paid, i["id"]))
         name = con.execute("SELECT name FROM debtors WHERE phone=?", (i["phone"],)).fetchone()["name"]
         send(con, i["phone"], receipt_text(name, number, amount, left))
+        log_event(con, "payment", i["phone"], f"Rs {amount:,.0f} paid, balance Rs {max(left, 0):,.0f}")
         return {"paid_so_far": new_paid, "balance": max(left, 0)}
 
 @app.get("/status")
@@ -189,3 +197,8 @@ def pause_shop(on: bool = True):
     with db() as con:
         con.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('shop_paused',?)", (str(int(on)),))
     return {"shop_paused": on}
+
+@app.get("/events")
+def events():
+    with db() as con:
+        return [dict(r) for r in con.execute("SELECT * FROM events ORDER BY id DESC LIMIT 50")]
