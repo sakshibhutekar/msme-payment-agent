@@ -2,8 +2,8 @@
 import re
 from datetime import date, timedelta
 
-DISPUTE = {"wrong", "galat", "dispute", "damaged", "defective", "kharab", "nahi", "nahin",
-           "not", "never", "cant", "cannot", "wont", "गलत", "नहीं"}
+DISPUTE = {"wrong", "galat", "dispute", "damaged", "defective", "kharab",
+           "cant", "cannot", "wont", "गलत"}
 SENSITIVE = {"died", "death", "dead", "funeral", "hospital", "sick", "ill", "unwell", "illness",
              "accident", "bimar", "bimaar", "beemar", "nidhan", "mrityu", "guzar", "antim",
              "अस्पताल", "बीमार", "निधन"}
