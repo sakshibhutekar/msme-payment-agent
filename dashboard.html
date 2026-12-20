@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>DueDesk - Payment follow-ups for shops</title>
+    <style>
+        :root {
+            --ink: #1b2a27;
+            --mut: #62736e;
+            --line: #e3e8e5;
+            --bg: #f4f5f2;
+            --panel: #fff;
+            --tint: #e6f2ef;
+            --teal: #0f6b5f;
+            --teal2: #0a5148;
+            --saf: #c98a12;
+            --ok: #1c7a4a;
+            --bad: #b3261e;
+            --blue: #1d4f8c
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            font: 15px/1.5 "Segoe UI", system-ui, Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--ink);
+            font-variant-numeric: tabular-nums
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--teal);
+            outline-offset: 2px
+        }
+
+        [style*="Georgia"] {
+            font-family: inherit !important
+        }
+
+        .side {
+            position: fixed;
+            inset: 0 auto 0 0;
+            width: 220px;
+            background: var(--panel);
+            border-right: 1px solid var(--line);
+            padding: 20px 12px;
+            display: flex;
+            flex-direction: column
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--ink);
+            font-weight: 700;
+            font-size: 17px;
+            margin: 0 8px 24px
+        }
+
+        .logo {
+            width: 28px;
+            height: 28px;
+            border-radius: 7px;
+            background: var(--teal);
+            color: #fff;
+            display: grid;
+            place-items: center;
+            font-weight: 700;
+            font-size: 15px
+        }
+
+        .nav a {
+            display: block;
+            padding: 8px 12px;
+            border-radius: 6px;
+            color: var(--ink);
+            cursor: pointer;
+            margin-bottom: 2px;
+            font-size: 14px;
+            border-left: 3px solid transparent
+        }
+
+        .nav a:hover {
+            background: var(--bg)
+        }
+
+        .nav a.on {
+            background: var(--tint);
+            color: var(--teal2);
+            font-weight: 600;
+            border-left-color: var(--teal)
+        }
+
+        .side .foot {
+            margin-top: auto;
+            font-size: 12px;
+            color: var(--mut);
+            padding: 0 8px
+        }
+
+        main {
+            margin-left: 220px;
+            padding: 28px 36px 64px;
+            max-width: 1240px
+        }
+
+        .top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 24px;
+            gap: 12px
+        }
+
+        h1 {
+            font-size: 22px;
+            font-weight: 650;
+            margin: 0 0 2px;
+            letter-spacing: -.01em
+        }
+
+        h3 {
+            margin: 0 0 12px;
+            font-size: 15px;
+            font-weight: 650
+        }
+
+        .sub {
+            color: var(--mut);
+            font-size: 13.5px
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid var(--teal);
+            border-radius: 6px;
+            padding: 0 14px;
+            height: 36px;
+            font: 600 14px inherit;
+            font-family: inherit;
+            cursor: pointer;
+            background: var(--teal);
+            color: #fff
+        }
+
+        .btn:hover {
+            background: var(--teal2);
+            border-color: var(--teal2)
+        }
+
+        .btn.ghost {
+            background: var(--panel);
+            color: var(--ink);
+            border-color: #cfd8d4
+        }
+
+        .btn.ghost:hover {
+            background: var(--bg)
+        }
+
+        .btn.sm {
+            height: 30px;
+            padding: 0 11px;
+            font-size: 13px
+        }
+
+        .grid {
+            display: grid;
+            gap: 16px
+        }
+
+        .k4 {
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr))
+        }
+
+        .two {
+            grid-template-columns: 3fr 2fr
+        }
+
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 20px
+        }
+
+        .click {
+            cursor: pointer;
+            transition: background .12s, border-color .12s
+        }
+
+        .click:hover {
+            background: #f6faf9;
+            border-color: #c9d8d3
+        }
+
+        .k4 {
+            gap: 0;
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            overflow: hidden
+        }
+
+        .k4 .kpi {
+            border: 0;
+            border-radius: 0;
+            border-right: 1px solid var(--line);
+            padding: 18px 20px
+        }
+
+        .k4 .kpi:last-child {
+            border-right: 0
+        }
+
+        .kpi small {
+            color: var(--mut);
+            font-size: 13px
+        }
+
+        .kpi b {
+            display: block;
+            font-size: 26px;
+            font-weight: 650;
+            margin: 4px 0 2px;
+            letter-spacing: -.01em
+        }
+
+        .kpi .go {
+            font-size: 13px;
+            color: var(--c);
+            font-weight: 600
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 2px 9px;
+            border-radius: 4px;
+            font-size: 12.5px;
+            font-weight: 600
+        }
+
+        .pill::before {
+            content: "";
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor
+        }
+
+        .pending {
+            background: #fbf1da;
+            color: #8a5a00
+        }
+
+        .promised {
+            background: #e3f3e9;
+            color: #14633d
+        }
+
+        .paid {
+            background: #e4eef9;
+            color: #1d4f8c
+        }
+
+        .escalated,
+        .disputed,
+        .sensitive {
+            background: #fbe6e4;
+            color: #9b2018
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse
+        }
+
+        th {
+            text-align: left;
+            font-size: 12.5px;
+            color: var(--mut);
+            font-weight: 600;
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--line);
+            background: #fafbfa
+        }
+
+        td {
+            padding: 12px 14px;
+            border-bottom: 1px solid #eef1ef
+        }
+
+        table td:nth-child(3),
+        table th:nth-child(3) {
+            text-align: right
+        }
+
+        tr.row {
+            cursor: pointer
+        }
+
+        tr.row:hover td {
+            background: #f6faf9
+        }
+
+        tr:last-child td {
+            border-bottom: 0
+        }
+
+        .chips {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 14px
+        }
+
+        .chip {
+            border: 1px solid #cfd8d4;
+            background: var(--panel);
+            border-radius: 6px;
+            padding: 5px 12px;
+            cursor: pointer;
+            font-size: 13.5px
+        }
+
+        .chip:hover {
+            background: var(--bg)
+        }
+
+        .chip.on {
+            background: var(--tint);
+            color: var(--teal2);
+            border-color: var(--teal);
+            font-weight: 600
+        }
+
+        .bar {
+            height: 8px;
+            background: #e6ebe8;
+            border-radius: 4px;
+            overflow: hidden
+        }
+
+        .bar i {
+            display: block;
+            height: 100%;
+            background: var(--ok)
+        }
+
+        .cust {
+            display: flex;
+            gap: 12px;
+            align-items: center
+        }
+
+        .av {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: var(--tint);
+            color: var(--teal2);
+            display: grid;
+            place-items: center;
+            font-weight: 700;
+            flex: none
+        }
+
+        .cgrid {
+            grid-template-columns: repeat(auto-fill, minmax(270px, 1fr))
+        }
+
+        .feed div {
+            padding: 10px 0;
+            border-bottom: 1px solid #eef1ef;
+            font-size: 14px
+        }
+
+        .feed div:last-child {
+            border-bottom: 0
+        }
+
+        .feed small {
+            color: var(--mut);
+            display: block
+        }
+
+        .empty {
+            padding: 28px;
+            text-align: center;
+            color: var(--mut)
+        }
+
+        .drawer {
+            position: fixed;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            width: 440px;
+            max-width: 100%;
+            background: var(--panel);
+            border-left: 1px solid var(--line);
+            box-shadow: -8px 0 24px #1b2a2722;
+            padding: 24px;
+            overflow: auto;
+            transform: translateX(105%);
+            transition: transform .22s;
+            z-index: 20
+        }
+
+        .drawer.open {
+            transform: none
+        }
+
+        .scrim {
+            position: fixed;
+            inset: 0;
+            background: #1b2a2744;
+            display: none;
+            z-index: 15
+        }
+
+        .scrim.on {
+            display: block
+        }
+
+        input,
+        select {
+            padding: 0 12px;
+            height: 38px;
+            border: 1px solid #cfd8d4;
+            border-radius: 6px;
+            width: 100%;
+            font-size: 14px;
+            margin-bottom: 12px;
+            font-family: inherit;
+            background: #fff;
+            color: var(--ink)
+        }
+
+        input:focus {
+            border-color: var(--teal)
+        }
+
+        label {
+            font-size: 13px;
+            color: var(--ink);
+            font-weight: 600;
+            display: block;
+            margin-bottom: 5px
+        }
+
+        .modal {
+            position: fixed;
+            inset: 0;
+            display: none;
+            place-items: center;
+            background: #1b2a2788;
+            z-index: 30
+        }
+
+        .modal.on {
+            display: grid
+        }
+
+        .modal .box {
+            background: var(--panel);
+            border-radius: 10px;
+            padding: 24px;
+            width: 420px;
+            max-width: 92vw
+        }
+
+        .bubble {
+            background: #dff1e6;
+            border-radius: 10px 10px 2px 10px;
+            padding: 12px 14px;
+            margin-top: 12px
+        }
+
+        .msg {
+            padding: 8px 12px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            max-width: 86%;
+            font-size: 14px;
+            background: #fff;
+            border: 1px solid var(--line)
+        }
+
+        .msg.out {
+            background: #dff1e6;
+            border-color: #cfe6d8;
+            margin-left: auto
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--ink);
+            color: #fff;
+            padding: 11px 18px;
+            border-radius: 6px;
+            z-index: 60;
+            font-size: 14px
+        }
+
+        #login {
+            position: fixed;
+            inset: 0;
+            background: var(--bg);
+            display: grid;
+            place-items: center;
+            z-index: 50
+        }
+
+        #login .box {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 32px;
+            width: 380px;
+            max-width: 92vw
+        }
+
+        #lerr {
+            color: var(--bad);
+            font-size: 13px;
+            min-height: 18px;
+            margin-bottom: 6px
+        }
+
+        @media(max-width:860px) {
+            .side {
+                position: static;
+                width: auto;
+                flex-direction: row;
+                flex-wrap: wrap;
+                gap: 6px;
+                padding: 12px;
+                border-right: 0;
+                border-bottom: 1px solid var(--line)
+            }
+
+            .side .foot {
+                display: none
+            }
+
+            .brand {
+                margin: 0 12px 0 0
+            }
+
+            .nav {
+                display: flex;
+                flex-wrap: wrap
+            }
+
+            main {
+                margin: 0;
+                padding: 18px
+            }
+
+            .two {
+                grid-template-columns: 1fr
+            }
+
+            .k4 .kpi {
+                border-right: 0;
+                border-bottom: 1px solid var(--line)
+            }
+        }
+
+        @media(prefers-reduced-motion:reduce) {
+            * {
+                transition: none !important
+            }
+        }
+
+        .alerts {
+            border: 1px solid #e9b8b4;
+            background: #fdf3f2;
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin-bottom: 16px
+        }
+
+        .alerts-h {
+            color: var(--bad);
+            margin-bottom: 10px
+        }
+
+        .alert {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-left: 5px solid var(--bad);
+            border-radius: 6px;
+            padding: 10px 14px;
+            margin-bottom: 8px
+        }
+
+        .alert.med {
+            border-left-color: var(--saf)
+        }
+
+        .badge {
+            background: var(--bad);
+            color: #fff;
+            border-radius: 999px;
+            padding: 1px 8px;
+            font-size: 12px;
+            margin-left: 6px
+        }
+
+        .toast.urgent {
+            background: var(--bad);
+            bottom: auto;
+            top: 24px;
+            max-width: 430px;
+            cursor: pointer
+        }
+    </style>
+
+<body>
+
+    <div id="login">
+        <div class="box">
+            <div class="brand" style="color:var(--teal2)">
+                <div class="logo">₹</div>DueDesk
+            </div>
+            <p class="sub">Sign in with your workspace key to see your customers and collections.</p>
+            <label for="sec">Workspace key</label>
+            <input id="sec" type="password" placeholder="Paste your app secret"
+                onkeydown="if(event.key==='Enter')login()">
+            <div id="lerr"></div>
+            <button class="btn" style="width:100%" onclick="login()">Open workspace</button>
+        </div>
+    </div>
+
+    <aside class="side">
+        <div class="brand">
+            <div class="logo">₹</div>DueDesk
+        </div>
+        <nav class="nav" id="nav"></nav>
+        <div class="foot">Reminders on WhatsApp.<br>Replies understood by AI.</div>
+    </aside>
+
+    <main>
+        <div class="top">
+            <div>
+                <h1 id="ttl"></h1>
+                <div class="sub" id="sub"></div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center"><input id="tk" type="date" style="width:auto;margin:0"
+                    title="Optional: pretend today is this date"><button class="btn ghost" onclick="tick()">Run daily
+                    check</button><button class="btn ghost" onclick="load()">Refresh</button><button class="btn"
+                    onclick="openNew()">Add invoice</button></div>
+            invoice</button>
+        </div>
+        </div>
+        <div id="view"></div>
+    </main>
+
+    <div class="scrim" id="scrim" onclick="closeCust()"></div>
+    <div class="drawer" id="dr"></div>
+    <div class="modal" id="modal">
+        <div class="box" id="mbox"></div>
+    </div>
+
+    <script>
+        var S = { secret: '', st: { debtors: [], invoices: [], messages: [] }, ev: [], view: 'overview', filter: 'all', cust: null, sim: null };
+        var NAV = [['overview', 'Overview'], ['invoices', 'Invoices'], ['customers', 'Customers'], ['activity', 'Activity'], ['simulator', 'Reply tester'], ['conversations', 'Conversations']];
+        var TITLES = { overview: ['Overview', 'Where your money stands today'], invoices: ['Invoices', 'Every bill and where it stands'], customers: ['Customers', 'Who owes you and how reliable they are'], activity: ['Activity', 'What your assistant did and heard'], simulator: ['Reply tester', 'Type a customer reply and see how DueDesk handles it'], conversations: ['Conversations', 'Every message between your customers and DueDesk'], };
+        var LABEL = { promised: 'Promised to pay', disputed: 'Disputed the bill', sensitive: 'Sensitive case, owner to contact', broken_promise: 'Promise broken', payment: 'Payment received', claims_paid: 'Says already paid', escalated: 'Unclear reply, owner to check', payment_proof: 'Payment proof received' };
+        var $ = function (i) { return document.getElementById(i) };
+        function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] }) }
+        function inr(n) { return 'Rs ' + Math.round(n).toLocaleString('en-IN') }
+        function api(p, o) {
+            o = o || {}; o.headers = { 'x-app-secret': S.secret, 'Content-Type': 'application/json' };
+            return fetch(p, o).then(function (r) {
+                return r.text().then(function (t) {
+                    var j = {}; try { j = JSON.parse(t) } catch (e) { }
+                    if (!r.ok) throw new Error(r.status === 401 ? 'Wrong workspace key' : (typeof j.detail === 'string' ? j.detail : 'Something went wrong (' + r.status + ')')); return j
+                })
+            })
+        }
+        var URG = { sensitive: 1, disputed: 1, claims_paid: 1, escalated: 1, broken_promise: 1 };
+        function alerts() {
+            var out = [];
+            S.st.debtors.forEach(function (d) {
+                if (d.paused) {
+                    var ev = S.ev.filter(function (e) { return e.phone === d.phone && e.kind === 'sensitive' })[0];
+                    out.push({ phone: d.phone, paused: 1, sev: 'high', title: 'Calm mode: reminders paused for ' + d.name, why: 'The customer shared a personal emergency' + (ev ? ': "' + esc(ev.detail) + '"' : '') + '. The assistant has stopped chasing. Please contact them yourself.' })
+                }
+            });
+            S.st.invoices.forEach(function (i) {
+                var p = S.st.debtors.filter(function (d) { return d.phone === i.phone })[0]; if (p && p.paused) return;
+                if (i.status === 'disputed') out.push({ phone: i.phone, sev: 'med', title: nm(i.phone) + ' disputes ' + i.number, why: 'The customer says the bill is wrong. The assistant will not chase. Please check the invoice.' });
+                else if (i.status === 'claims_paid') out.push({ phone: i.phone, sev: 'med', title: nm(i.phone) + ' says ' + i.number + ' is already paid', why: 'Please verify the payment, then record it.' });
+                else if (i.status === 'escalated') out.push({ phone: i.phone, sev: 'med', title: nm(i.phone) + ' needs you on ' + i.number, why: 'The reply was unclear or too many promises were broken.' })
+            });
+            document.title = (out.length ? '(' + out.length + ') ' : '') + 'DueDesk'; return out
+        }
+        function badgeHtml() { var n = alerts().length; return n ? '<span class="badge">' + n + '</span>' : '' }
+        function vAlerts() {
+            var a = alerts(); if (!a.length) return '';
+            return '<div class="alerts"><div class="alerts-h"><b>' + a.length + (a.length > 1 ? ' items need' : ' item needs') + ' your attention.</b> The assistant is not handling these.</div>' + a.map(function (x) { return '<div class="alert ' + x.sev + '"><div><b>' + esc(x.title) + '</b><div class="sub">' + x.why + '</div></div><div style="white-space:nowrap"><button class="btn sm" onclick="openCust(\'' + esc(x.phone) + '\')">View account</button>' + (x.paused ? ' <button class="btn ghost sm" onclick="pause(\'' + esc(x.phone) + '\',false)">Resume reminders</button>' : '') + '</div></div>' }).join('') + '</div>'
+        }
+        function urgentToast(e) { var d = document.createElement('div'); d.className = 'toast urgent'; d.textContent = (e.kind === 'sensitive' ? 'Sensitive case: ' : 'Needs you: ') + nm(e.phone) + '. ' + (LABEL[e.kind] || e.kind) + (e.kind === 'sensitive' ? '. Reminders paused, please contact them yourself.' : '.'); d.onclick = function () { d.remove(); go('overview') }; document.body.appendChild(d); setTimeout(function () { d.remove() }, 20000) }
+        function notify() { var mx = 0, ne = []; S.ev.forEach(function (e) { if (e.id > mx) mx = e.id; if (S.seen !== undefined && e.id > S.seen && URG[e.kind]) ne.push(e) }); S.seen = Math.max(S.seen || 0, mx); ne.reverse().forEach(urgentToast) }
+        function toast(m) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = m; document.body.appendChild(d); setTimeout(function () { d.remove() }, 3200) }
+        function login() { S.secret = $('sec').value; api('/status').then(function () { try { sessionStorage.setItem('dd', S.secret) } catch (e) { } start() }).catch(function (e) { $('lerr').textContent = e.message }) }
+        function start() { $('login').style.display = 'none'; load(); setInterval(load, 6000) }
+        function load() { return Promise.all([api('/status'), api('/events')]).then(function (r) { S.st = r[0]; S.ev = r[1]; notify(); render() }).catch(function (e) { toast(e.message) }) }
+        function nm(p) { var d = S.st.debtors.filter(function (x) { return x.phone === p })[0]; return d && d.name && d.name !== p ? d.name : p }
+        function bal(i) { return i.amount - i.paid_amount }
+        function pill(s) { return '<span class="pill ' + esc(s) + '">' + esc(s === 'escalated' ? 'needs owner' : s) + '</span>' }
+        function go(v, f) { S.view = v; S.filter = f || 'all'; render() }
+        function calc() {
+            var inv = S.st.invoices, o = inv.filter(function (i) { return i.status !== 'paid' });
+            return {
+                open: o, owed: o.reduce(function (a, i) { return a + bal(i) }, 0), paid: inv.reduce(function (a, i) { return a + i.paid_amount }, 0),
+                promised: inv.filter(function (i) { return i.status === 'promised' }), flag: inv.filter(function (i) { return i.status === 'escalated' || i.status === 'disputed' })
+            }
+        }
+        function tick() { var d = $('tk').value; api('/tick' + (d ? '?today=' + d : ''), { method: 'POST' }).then(function (r) { toast(r.paused ? 'Shop is paused' : r.reminders + ' reminders sent, ' + r.broken_promises + ' broken promises'); load() }).catch(function (e) { toast(e.message) }) }
+        function kpi(t, v, s, c, act) { return '<div class="card click kpi" tabindex="0" style="--c:' + c + '" onclick="' + act + '" onkeydown="if(event.key===\'Enter\')' + act + '"><small>' + t + '</small><b>' + v + '</b><span class="go">' + s + '</span></div>' }
+        function feed(l) {
+            if (!l.length) return '<div class="empty">Nothing yet. Replies and payments will show up here.</div>';
+            return '<div class="feed">' + l.map(function (e) { return '<div><b>' + esc(LABEL[e.kind] || e.kind) + '</b> from ' + esc(nm(e.phone)) + '<small>' + esc(e.detail) + ' (' + esc(e.ts) + ')</small></div>' }).join('') + '</div>'
+        }
+
+        function vOverview0() {
+            var c = calc(), tot = c.owed + c.paid, pct = tot ? Math.round(c.paid / tot * 100) : 0;
+            return '<div class="grid k4">' +
+                kpi('Money to collect', inr(c.owed), c.open.length + ' open invoices', '#0b5d55', "go('invoices','open')") +
+                kpi('Promised to pay', c.promised.length, 'See who promised and when', '#1b7f4b', "go('invoices','promised')") +
+                kpi('Needs your attention', c.flag.length, 'Disputes and unclear replies', '#b3261e', "go('invoices','flag')") +
+                kpi('Collected so far', inr(c.paid), pct + '% of everything billed', '#1f5fa8', "go('invoices','paid')") + '</div>' +
+                '<div class="grid two" style="margin-top:16px"><div class="card"><h3>Collection progress</h3><div class="bar"><i style="width:' + pct + '%"></i></div>' +
+                '<p class="sub">' + inr(c.paid) + ' collected of ' + inr(tot) + ' billed.</p>' +
+                '<h3 style="margin-top:24px">Customers to follow up</h3>' + custList(c.open) + '</div>' +
+                '<div class="card"><h3>Latest activity</h3>' + feed(S.ev.slice(0, 6)) + '<p><button class="btn ghost sm" onclick="go(\'activity\')">See all activity</button></p></div></div>'
+            function vOverview() { return vAlerts() + vOverview0() }
+        }
+
+        function custList(open) {
+            var seen = {}, out = ''; open.forEach(function (i) {
+                if (seen[i.phone]) return; seen[i.phone] = 1;
+                var tot = open.filter(function (x) { return x.phone === i.phone }).reduce(function (a, x) { return a + bal(x) }, 0);
+                out += '<div class="cust click card" style="margin-bottom:8px;padding:10px 14px" tabindex="0" onclick="openCust(\'' + esc(i.phone) + '\')"><div class="av">' + esc(nm(i.phone).charAt(0).toUpperCase()) + '</div><div style="flex:1"><b>' + esc(nm(i.phone)) + '</b><div class="sub">' + inr(tot) + ' due</div></div>' + pill(i.status) + '</div>'
+            });
+            return out || '<div class="empty">No open invoices. Add one to get started.</div>'
+        }
+
+        function vInvoices() {
+            var F = [['all', 'All'], ['open', 'Open'], ['pending', 'Pending'], ['promised', 'Promised'], ['flag', 'Needs owner'], ['paid', 'Paid']];
+            var l = S.st.invoices.filter(function (i) { var f = S.filter; return f === 'all' || (f === 'open' && i.status !== 'paid') || (f === 'flag' && (i.status === 'escalated' || i.status === 'disputed')) || i.status === f });
+            var chips = '<div class="chips">' + F.map(function (f) { return '<span class="chip' + (S.filter === f[0] ? ' on' : '') + '" tabindex="0" onclick="go(\'invoices\',\'' + f[0] + '\')">' + f[1] + '</span>' }).join('') + '</div>';
+            if (!l.length) return chips + '<div class="card empty">No invoices here. Pick another filter or add an invoice.</div>';
+            return chips + '<div class="card" style="padding:6px;overflow-x:auto"><table><tr><th>Invoice</th><th>Customer</th><th>Balance</th><th>Due</th><th>Status</th><th>Promise</th></tr>' +
+                l.map(function (i) { return '<tr class="row" onclick="openCust(\'' + esc(i.phone) + '\')"><td><b>' + esc(i.number) + '</b></td><td>' + esc(nm(i.phone)) + '</td><td>' + inr(bal(i)) + '</td><td>' + esc(i.due) + '</td><td>' + pill(i.status) + '</td><td>' + esc(i.promise || '-') + '</td></tr>' }).join('') + '</table></div>'
+        }
+
+        function vCustomers() {
+            var d = S.st.debtors; if (!d.length) return '<div class="card empty">No customers yet. Add an invoice and the customer appears here.</div>';
+            return '<div class="grid cgrid">' + d.map(function (x) {
+                var inv = S.st.invoices.filter(function (i) { return i.phone === x.phone && i.status !== 'paid' });
+                var owed = inv.reduce(function (a, i) { return a + bal(i) }, 0);
+                return '<div class="card click" tabindex="0" onclick="openCust(\'' + esc(x.phone) + '\')"><div class="cust"><div class="av">' + esc((x.name || '?').charAt(0).toUpperCase()) + '</div><div style="flex:1"><b>' + esc(x.name) + '</b><div class="sub">' + esc(x.phone) + '</div></div>' + (x.paused ? '<span class="pill escalated">paused</span>' : '') + '</div>' +
+                    '<p style="margin:14px 0 6px"><span class="sub">Owes</span> <b style="font:700 20px Georgia,serif">' + inr(owed) + '</b></p>' +
+                    '<div class="sub">Payment reliability ' + x.score + '/100</div><div class="bar" style="margin-top:6px"><i style="width:' + x.score + '%;background:' + (x.score >= 70 ? 'var(--ok)' : x.score >= 40 ? 'var(--saf)' : 'var(--bad)') + '"></i></div></div>'
+            }).join('') + '</div>'
+        }
+
+        function vActivity() { return '<div class="card">' + feed(S.ev) + '</div>' }
+
+        function vSim() {
+            var r = S.sim;
+            return '<div class="card" style="max-width:620px"><label for="sp">Customer phone (leave blank to use your test number)</label><input id="sp" placeholder="91XXXXXXXXXX">' +
+                '<label for="st">What the customer writes</label><input id="st" placeholder="Friday tak dunga" onkeydown="if(event.key===\'Enter\')sim()">' +
+                '<button class="btn" onclick="sim()">Send reply</button>' +
+                (r ? '<div class="bubble"><b>DueDesk replies:</b><br>' + esc(r.reply_text) + '</div><p class="sub">Result: ' + pill(r.result.indexOf('no open') === 0 ? 'pending' : r.result) + ' ' + esc(r.result) + (r.promise ? '. Promise date: ' + esc(r.promise) : '') + '</p>' : '') + '</div>'
+        }
+        function sim() { api('/webhook/whatsapp-action', { method: 'POST', body: JSON.stringify({ phone: $('sp').value, message: $('st').value }) }).then(function (r) { S.sim = r; load() }).catch(function (e) { toast(e.message) }) }
+
+        function render() {
+            var t = TITLES[S.view]; $('ttl').textContent = t[0]; $('sub').textContent = t[1];
+            $('nav').innerHTML = NAV.map(function (n) { return '<a tabindex="0" class="' + (S.view === n[0] ? 'on' : '') + '" onclick="go(\'' + n[0] + '\')">' + n[1] + (n[0] === 'overview' ? badgeHtml() : '') + '</a>' }).join('');
+            var a = document.activeElement; if (a && a.tagName === 'INPUT' && S.view === 'simulator') { var v = a.value, id = a.id; $('view').innerHTML = vSim(); $(id).value = v; $(id).focus(); return }
+            $('view').innerHTML = { overview: vOverview, invoices: vInvoices, customers: vCustomers, conversations: vConvo, activity: vActivity, simulator: vSim }[S.view](); var th = $('thr'); if (th) th.scrollTop = th.scrollHeight
+        }
+
+        function openCust(p) { S.cust = p; drawer() }
+        function closeCust() { S.cust = null; $('dr').classList.remove('open'); $('scrim').classList.remove('on') }
+        function drawer() {
+            var p = S.cust; if (!p) return; var d = S.st.debtors.filter(function (x) { return x.phone === p })[0] || { name: p, score: 100, paused: 0 };
+            var inv = S.st.invoices.filter(function (i) { return i.phone === p }), ms = S.st.messages.filter(function (m) { return m.phone === p }).slice(-8);
+            $('dr').innerHTML = '<div style="display:flex;justify-content:space-between"><div class="cust"><div class="av">' + esc((d.name || '?').charAt(0).toUpperCase()) + '</div><div><h3 style="margin:0">' + esc(d.name) + '</h3><div class="sub">' + esc(p) + '</div></div></div><button class="btn ghost sm" onclick="closeCust()">Close</button></div>' +
+                '<p class="sub">Payment reliability ' + d.score + '/100</p>' +
+                '<p><button class="btn ghost sm" onclick="pause(\'' + esc(p) + '\',' + (d.paused ? 'false' : 'true') + ')">' + (d.paused ? 'Resume reminders' : 'Pause reminders') + '</button></p>' +
+                '<h3>Invoices</h3>' + (inv.map(function (i) { return '<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between"><b>' + esc(i.number) + '</b>' + pill(i.status) + '</div><div class="sub">' + inr(bal(i)) + ' left of ' + inr(i.amount) + '. Due ' + esc(i.due) + (i.promise ? '. Promised for ' + esc(i.promise) : '') + '</div>' + (i.status !== 'paid' ? '<p style="margin:10px 0 0"><button class="btn sm" onclick="pay(\'' + esc(i.number) + '\',' + bal(i) + ')">Record full payment</button></p>' : '') + '</div>' }).join('') || '<div class="empty">No invoices.</div>') +
+                '<h3 style="margin-top:20px">Conversation</h3>' + (ms.map(function (m) { return '<div class="msg' + (m.direction === 'out' ? ' out' : '') + '">' + esc(m.body) + '</div>' }).join('') || '<div class="empty">No messages yet.</div>');
+            $('dr').classList.add('open'); $('scrim').classList.add('on')
+        }
+        function pay(n, b) { api('/payment/' + encodeURIComponent(n) + '?amount=' + b, { method: 'POST' }).then(function () { toast('Payment recorded'); return load() }).then(drawer).catch(function (e) { toast(e.message); load().then(drawer) }) }
+        function pause(p, on) { api('/pause/' + encodeURIComponent(p) + '?on=' + on, { method: 'POST' }).then(function () { toast(on ? 'Reminders paused' : 'Reminders resumed'); return load() }).then(drawer).catch(function (e) { toast(e.message) }) }
+
+        function openNew() { $('mbox').innerHTML = '<h3>Add invoice</h3><label for="n1">Customer name</label><input id="n1"><label for="n2">WhatsApp number with country code</label><input id="n2" placeholder="91XXXXXXXXXX"><label for="n3">Invoice number</label><input id="n3"><label for="n4">Amount (Rs)</label><input id="n4" type="number"><label for="n5">Due date</label><input id="n5" type="date"><button class="btn" onclick="addInv()">Save invoice</button> <button class="btn ghost" onclick="$(\'modal\').classList.remove(\'on\')">Cancel</button>'; $('modal').classList.add('on') }
+        function addInv() {
+            var b = { name: $('n1').value, phone: $('n2').value.replace(/\D/g, ''), number: $('n3').value, amount: parseFloat($('n4').value), due: $('n5').value };
+            api('/invoices', { method: 'POST', body: JSON.stringify(b) }).then(function (r) { $('modal').classList.remove('on'); toast(r.added ? 'Invoice saved' : 'That invoice number already exists'); load() }).catch(function (e) { toast('Check all fields and try again') })
+        }
+
+        try { var k = sessionStorage.getItem('dd'); if (k) { S.secret = k; api('/status').then(start).catch(function () { }) } } catch (e) { }
+        function openConvo(p) { S.convo = p; render() }
+        function vConvo() {
+            var by = {}; S.st.messages.forEach(function (m) { (by[m.phone] = by[m.phone] || []).push(m) });
+            var ph = Object.keys(by).sort(function (a, b) { return by[b][by[b].length - 1].id - by[a][by[a].length - 1].id });
+            if (!ph.length) return '<div class="card empty">No conversations yet. They appear when a customer replies.</div>';
+            if (!S.convo || !by[S.convo]) S.convo = ph[0];
+            var list = ph.map(function (p) {
+                var l = by[p], last = l[l.length - 1];
+                return '<div class="cust click card" tabindex="0" style="margin-bottom:8px;padding:10px 14px;' + (p === S.convo ? 'border-color:var(--teal);background:#f1f8f7' : '') + '" onclick="openConvo(\'' + esc(p) + '\')"><div class="av">' + esc(nm(p).charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(nm(p)) + '</b><div class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(last.body) + '</div></div></div>'
+            }).join('');
+            var thread = by[S.convo].map(function (m) { return '<div class="msg' + (m.direction === 'out' ? ' out' : '') + '">' + esc(m.body) + '<div class="sub" style="font-size:11px;margin-top:3px">' + (m.direction === 'out' ? 'DueDesk' : esc(nm(S.convo))) + '</div></div>' }).join('');
+            return '<div class="grid" style="grid-template-columns:300px 1fr"><div>' + list + '</div><div class="card" style="padding:0;overflow:hidden"><div style="background:var(--teal);color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center"><div><b>' + esc(nm(S.convo)) + '</b><div style="font-size:13px;opacity:.85">' + esc(S.convo) + '</div></div><button class="btn ghost sm" onclick="openCust(\'' + esc(S.convo) + '\')">View account</button></div><div id="thr" style="padding:16px;background:#eef2f1;min-height:420px;max-height:560px;overflow:auto">' + thread + '</div></div></div>'
+        }
+    </script>
+</body>
+
+</html>

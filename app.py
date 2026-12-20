@@ -1,4 +1,7 @@
+import uuid
+import io
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import date
@@ -6,16 +9,16 @@ from urllib.parse import quote
 
 import requests
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError, field_validator
+from fastapi.responses import FileResponse, HTMLResponse
 
 import kipps
 from logic import read_reply
 
-import io
-import re
-from fastapi import File, Form, UploadFile
 
 try:
     from PIL import Image
@@ -28,13 +31,20 @@ load_dotenv()
 OPEN = "('pending','promised')"
 
 
-def check(x_app_secret: str = Header("")):
+def check(request: Request, x_app_secret: str = Header("")):
+    if request.url.path in ("/dashboard", "/owner"):
+        return
     secret = os.getenv("APP_SECRET")
     if secret and x_app_secret != secret:
         raise HTTPException(401, "bad secret")
 
 
 app = FastAPI(title="MSME Payment Agent", dependencies=[Depends(check)])
+@app.exception_handler(RequestValidationError)
+async def log_validation_error(request: Request, exc: RequestValidationError):
+    print("RAW BODY:", await request.body())
+    print("ERRORS:", exc.errors())
+    return await request_validation_exception_handler(request, exc)
 
 
 @contextmanager
@@ -176,11 +186,18 @@ class Reply(BaseModel):
 
 
 class WhatsAppAction(BaseModel):
-    phone: str
+    phone: str = " "
     message: str
     message_id: str | None = None
     today: date | None = None
     send_outbound: bool = False
+
+    @field_validator("message_id", "today", "send_outbound", mode="before")
+    @classmethod
+    def blank_to_default(cls, v, info):
+        if v == "":
+            return False if info.field_name == "send_outbound" else None
+        return v
 
 
 class CampaignTrigger(BaseModel):
@@ -237,7 +254,12 @@ async def webhook_call_ended(request: Request):
         and turn.get("role") == "user"
         and turn.get("content")
     ]
-    combined_text = " ".join(user_turns).strip()
+    rank = {"sensitive": 0, "disputed": 1, "claims_paid": 2, "promised": 3, "escalated": 4}
+    combined_text = min(
+        user_turns,
+        key=lambda t: rank[read_reply(t, date.today())[0]],
+        default="",
+    ).strip()
     call_id = (
         payload.get("call_id")
         or payload.get("id")
@@ -268,8 +290,12 @@ async def webhook_call_ended(request: Request):
 
 @app.post("/webhook/whatsapp-action")
 def webhook_whatsapp_action(data: WhatsAppAction):
+    test_phone = os.getenv("TEST_PHONE", "")
+    data.phone = re.sub(r"\D", "", data.phone or test_phone)
+    print("BODY:", data)
+
     today = data.today or date.today()
-    msg_id = data.message_id or f"wa-{today.isoformat()}-{abs(hash(data.phone + data.message))}"
+    msg_id = data.message_id or f"wa-{uuid.uuid4().hex}"
     with db() as con:
         outcome = process_customer_reply(
             con,
@@ -279,6 +305,12 @@ def webhook_whatsapp_action(data: WhatsAppAction):
             today=today,
             send_outbound=data.send_outbound,
         )
+        if not data.send_outbound and outcome["result"] != "duplicate ignored":
+            con.execute(
+                "INSERT OR IGNORE INTO messages(message_id,phone,direction,body) VALUES(?,?,'out',?)",
+                (f"{msg_id}-reply", data.phone, outcome["reply_text"]),
+            )
+    print("OUTCOME:", outcome)
     return {
         "status": "ok",
         "phone": data.phone,
@@ -286,7 +318,6 @@ def webhook_whatsapp_action(data: WhatsAppAction):
         "promise": outcome["promise"],
         "reply_text": outcome["reply_text"],
     }
-
 
 @app.post("/trigger/reminder")
 def trigger_reminder(data: CampaignTrigger):
@@ -401,7 +432,7 @@ def payment(number: str, amount: float | None = None, today: date | None = None)
         new_paid = i["paid_amount"] + amount
         left = round(i["amount"] - new_paid, 2)
         if left <= 0:
-            if i["status"] == "promised" and t <= i["promise"]:
+            if i["status"] == "promised" and i["promise"] and t <= i["promise"]:
                 con.execute(
                     "UPDATE debtors SET score=MIN(score+5,100) WHERE phone=?",
                     (i["phone"],),
@@ -415,10 +446,11 @@ def payment(number: str, amount: float | None = None, today: date | None = None)
                 "UPDATE invoices SET paid_amount=? WHERE id=?",
                 (new_paid, i["id"]),
             )
-        name = con.execute(
+        debtor = con.execute(
             "SELECT name FROM debtors WHERE phone=?",
             (i["phone"],),
-        ).fetchone()["name"]
+        ).fetchone()
+        name = debtor["name"] if debtor else i["phone"]
         send(con, i["phone"], receipt_text(name, number, amount, left))
         log_event(
             con,
@@ -535,17 +567,26 @@ def transcribe_audio_bytes(data: bytes, filename: str = "audio.wav") -> str:
 
 @app.post("/voice-note")
 async def voice_note(
+    request: Request,
     phone: str | None = Form(None),
     message_id: str | None = Form(None),
     transcript: str | None = Form(None),
     send_outbound: bool = Form(True),
     audio: UploadFile | None = File(None),
-    body: VoiceNoteRequest | None = None,
 ):
     today = date.today()
-    if body is not None:
+    content_type = request.headers.get("content-type", "")
+    if "application/json" in content_type:
+        try:
+            raw_json = await request.json()
+            body = VoiceNoteRequest.model_validate(raw_json)
+        except (ValueError, ValidationError) as exc:
+            raise HTTPException(422, str(exc))
+        today = body.today or date.today()
         p = body.phone
         text = body.transcript.strip()
+        if not text:
+            raise HTTPException(400, "transcript must not be empty")
         msg_id = body.message_id or f"vn-{today.isoformat()}-{abs(hash(p + text))}"
         should_send = body.send_outbound
     else:
@@ -656,3 +697,7 @@ async def payment_proof(
             "Once confirmed, your receipt will be issued."
         ),
     }
+
+@app.get("/dashboard")
+def dashboard():
+    return FileResponse(os.path.join(os.path.dirname(__file__), "dashboard.html"))
