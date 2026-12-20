@@ -290,39 +290,6 @@ In your Kipps WhatsApp agent, create an API function named `whatsapp_action`:
 
 ---
 
-## 🛳 User Guide
-
-<!-- Add your screenshots to the docs/ folder with these names, then they appear automatically. -->
-
-**Login:** enter the workspace key.
-
-![Login](docs/01-login.png)
-
-**Overview:** money to collect, promises, items needing attention and money collected. Every card opens the matching list.
-
-![Overview](docs/02-overview.png)
-
-**Invoices:** filter by status and open any customer from a row.
-
-![Invoices](docs/03-invoices.png)
-
-**Customers:** each card shows the amount owed and the payer score.
-
-![Customers](docs/04-customers.png)
-
-**Conversations:** both sides of every chat between customers and DueDesk.
-
-![Conversations](docs/05-conversations.png)
-
-**Reply tester:** try any customer message without WhatsApp.
-
-![Reply tester](docs/06-reply-tester.png)
-
-**Kipps Inbox:** the real WhatsApp conversation with the `whatsapp_action` call shown as Success.
-
-![Kipps Inbox](docs/07-kipps-inbox.png)
-
----
 
 ## ✨ Key Features
 
