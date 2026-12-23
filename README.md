@@ -27,7 +27,7 @@ Built for the **Kipps.AI Developer Hackathon, Season 2 (Build for New Age India)
 
 <!-- Replace the link below with your video (max 5 minutes). Keep this section. -->
 
-[▶ Watch the DueDesk demo](ADD_YOUR_VIDEO_LINK_HERE)
+[▶ Watch the DueDesk demo](https://youtu.be/Z9Z9fBCIsE0)
 
 ---
 
