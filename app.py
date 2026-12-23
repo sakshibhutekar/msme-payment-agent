@@ -12,9 +12,8 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, ValidationError, field_validator
 from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel, field_validator
 
 import kipps
 from logic import read_reply
@@ -32,9 +31,11 @@ OPEN = "('pending','promised')"
 
 
 def check(request: Request, x_app_secret: str = Header("")):
+    secret = os.getenv("APP_SECRET")
     if request.url.path in ("/dashboard", "/owner"):
         return
-    secret = os.getenv("APP_SECRET")
+    if request.url.path == "/webhook/call-ended" and request.query_params.get("key") == secret:
+        return
     if secret and x_app_secret != secret:
         raise HTTPException(401, "bad secret")
 
@@ -238,6 +239,7 @@ def reply(r: Reply):
 @app.post("/webhook/call-ended")
 async def webhook_call_ended(request: Request):
     payload = await request.json()
+    print("CALL PAYLOAD:", payload)
     contact = payload.get("contact") or {}
     transcript = payload.get("transcript") or []
 
@@ -247,6 +249,7 @@ async def webhook_call_ended(request: Request):
         or payload.get("phone")
         or ""
     )
+    phone = re.sub(r"\D", "", phone) or re.sub(r"\D", "", os.getenv("TEST_PHONE", ""))
     user_turns = [
         turn.get("content", "").strip()
         for turn in transcript
@@ -274,7 +277,7 @@ async def webhook_call_ended(request: Request):
                 text=combined_text,
                 message_id=str(call_id),
                 today=date.today(),
-                send_outbound=True,
+                send_outbound=False,
             )
         else:
             log_event(con, "call_ended", phone or "unknown", combined_text or "empty transcript")
@@ -318,6 +321,7 @@ def webhook_whatsapp_action(data: WhatsAppAction):
         "promise": outcome["promise"],
         "reply_text": outcome["reply_text"],
     }
+
 
 @app.post("/trigger/reminder")
 def trigger_reminder(data: CampaignTrigger):
@@ -546,63 +550,21 @@ def owner():
     return OWNER_PAGE
 
 class VoiceNoteRequest(BaseModel):
-    phone: str
+    phone: str = ""
     transcript: str
     message_id: str | None = None
     today: date | None = None
-    send_outbound: bool = True
-
-
-def transcribe_audio_bytes(data: bytes, filename: str = "audio.wav") -> str:
-    """
-    Hook your preferred STT model/API here (e.g., Whisper / speech_recognition).
-    Raises a clear message if no STT backend is wired yet.
-    """
-    raise HTTPException(
-        501,
-        f"Audio transcription backend not configured yet for '{filename}'. "
-        "Pass 'transcript' to /voice-note or wire your STT engine in transcribe_audio_bytes().",
-    )
+    send_outbound: bool = False
 
 
 @app.post("/voice-note")
-async def voice_note(
-    request: Request,
-    phone: str | None = Form(None),
-    message_id: str | None = Form(None),
-    transcript: str | None = Form(None),
-    send_outbound: bool = Form(True),
-    audio: UploadFile | None = File(None),
-):
-    today = date.today()
-    content_type = request.headers.get("content-type", "")
-    if "application/json" in content_type:
-        try:
-            raw_json = await request.json()
-            body = VoiceNoteRequest.model_validate(raw_json)
-        except (ValueError, ValidationError) as exc:
-            raise HTTPException(422, str(exc))
-        today = body.today or date.today()
-        p = body.phone
-        text = body.transcript.strip()
-        if not text:
-            raise HTTPException(400, "transcript must not be empty")
-        msg_id = body.message_id or f"vn-{today.isoformat()}-{abs(hash(p + text))}"
-        should_send = body.send_outbound
-    else:
-        if not phone:
-            raise HTTPException(400, "phone is required")
-        p = phone
-        should_send = send_outbound
-        if transcript and transcript.strip():
-            text = transcript.strip()
-        elif audio is not None:
-            raw = await audio.read()
-            text = transcribe_audio_bytes(raw, audio.filename or "voice.ogg").strip()
-        else:
-            raise HTTPException(400, "provide either transcript or audio file")
-        msg_id = message_id or f"vn-{today.isoformat()}-{abs(hash(p + text))}"
-
+async def voice_note(body: VoiceNoteRequest):
+    p = re.sub(r"\D", "", body.phone or os.getenv("TEST_PHONE", ""))
+    text = body.transcript.strip()
+    if not text:
+        raise HTTPException(400, "transcript must not be empty")
+    today = body.today or date.today()
+    msg_id = body.message_id or f"vn-{uuid.uuid4().hex}"
     with db() as con:
         outcome = process_customer_reply(
             con,
@@ -610,8 +572,13 @@ async def voice_note(
             text=text,
             message_id=msg_id,
             today=today,
-            send_outbound=should_send,
+            send_outbound=body.send_outbound,
         )
+        if not body.send_outbound and outcome["result"] != "duplicate ignored":
+            con.execute(
+                "INSERT OR IGNORE INTO messages(message_id,phone,direction,body) VALUES(?,?,'out',?)",
+                (f"{msg_id}-reply", p, outcome["reply_text"]),
+            )
     return {
         "status": "ok",
         "phone": p,
@@ -621,82 +588,6 @@ async def voice_note(
         "reply_text": outcome["reply_text"],
     }
 
-
-def extract_payment_signals(raw_text: str):
-    cleaned = " ".join(raw_text.split())
-    app_match = re.search(r"\b(phonepe|gpay|google pay|paytm|bhim|upi)\b", cleaned, re.I)
-    utr_match = re.search(r"\b(?:utr|ref(?:erence)?\s*(?:no|id|#)?)\s*[:\-]?\s*([A-Za-z0-9]{8,22})\b", cleaned, re.I)
-    amt_match = re.search(r"(?:₹|rs\.?|inr)\s*([0-9]{1,3}(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)", cleaned, re.I)
-
-    amount = None
-    if amt_match:
-        try:
-            amount = float(amt_match.group(1).replace(",", ""))
-        except ValueError:
-            amount = None
-
-    return {
-        "app": app_match.group(1).title() if app_match else None,
-        "utr": utr_match.group(1) if utr_match else None,
-        "amount": amount,
-        "ocr_excerpt": cleaned[:240],
-    }
-
-
-@app.post("/payment-proof")
-async def payment_proof(
-    phone: str | None = Form(None),
-    invoice_number: str | None = Form(None),
-    amount: float | None = Form(None),
-    utr: str | None = Form(None),
-    note: str = Form(""),
-    screenshot: UploadFile | None = File(None),
-):
-    if not phone:
-        raise HTTPException(400, "phone is required")
-
-    ocr_text = note
-    if screenshot is not None:
-        img_bytes = await screenshot.read()
-        if Image is not None and pytesseract is not None:
-            try:
-                image = Image.open(io.BytesIO(img_bytes))
-                extracted = pytesseract.image_to_string(image)
-                ocr_text = f"{note} {extracted}".strip()
-            except Exception as exc:
-                ocr_text = f"{note} [ocr_error: {exc}]".strip()
-        else:
-            ocr_text = f"{note} [uploaded: {screenshot.filename or 'screenshot'}]".strip()
-
-    signals = extract_payment_signals(ocr_text)
-    final_amount = amount if amount is not None else signals["amount"]
-    final_utr = utr or signals["utr"]
-
-    detail = (
-        f"invoice={invoice_number or 'unknown'} | amount={final_amount} | "
-        f"utr={final_utr or 'none'} | app={signals['app'] or 'upi'} | status=pending_verification"
-    )
-
-    with db() as con:
-        con.execute("INSERT OR IGNORE INTO debtors(phone,name) VALUES(?,?)", (phone, phone))
-        con.execute(
-            "INSERT INTO messages(phone,direction,body) VALUES(?,'in',?)",
-            (phone, f"[PAYMENT PROOF] {detail}"),
-        )
-        log_event(con, "payment_proof", phone, detail)
-
-    return {
-        "status": "pending_verification",
-        "phone": phone,
-        "invoice_number": invoice_number,
-        "detected_amount": final_amount,
-        "detected_utr": final_utr,
-        "detected_app": signals["app"],
-        "reply_text": (
-            "We received your payment screenshot and logged it for verification. "
-            "Once confirmed, your receipt will be issued."
-        ),
-    }
 
 @app.get("/dashboard")
 def dashboard():

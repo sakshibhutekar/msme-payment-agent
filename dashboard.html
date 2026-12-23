@@ -171,6 +171,11 @@
             font-size: 13px
         }
 
+        .btn.rec {
+            background: var(--bad);
+            border-color: var(--bad)
+        }
+
         .grid {
             display: grid;
             gap: 16px
@@ -515,6 +520,53 @@
             font-size: 14px
         }
 
+        .toast.urgent {
+            background: var(--bad);
+            bottom: auto;
+            top: 24px;
+            max-width: 430px;
+            cursor: pointer
+        }
+
+        .alerts {
+            border: 1px solid #e9b8b4;
+            background: #fdf3f2;
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin-bottom: 16px
+        }
+
+        .alerts-h {
+            color: var(--bad);
+            margin-bottom: 10px
+        }
+
+        .alert {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-left: 5px solid var(--bad);
+            border-radius: 6px;
+            padding: 10px 14px;
+            margin-bottom: 8px
+        }
+
+        .alert.med {
+            border-left-color: var(--saf)
+        }
+
+        .badge {
+            background: var(--bad);
+            color: #fff;
+            border-radius: 999px;
+            padding: 1px 8px;
+            font-size: 12px;
+            margin-left: 6px
+        }
+
         #login {
             position: fixed;
             inset: 0;
@@ -585,54 +637,8 @@
                 transition: none !important
             }
         }
-
-        .alerts {
-            border: 1px solid #e9b8b4;
-            background: #fdf3f2;
-            border-radius: 8px;
-            padding: 14px 16px;
-            margin-bottom: 16px
-        }
-
-        .alerts-h {
-            color: var(--bad);
-            margin-bottom: 10px
-        }
-
-        .alert {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            background: #fff;
-            border: 1px solid var(--line);
-            border-left: 5px solid var(--bad);
-            border-radius: 6px;
-            padding: 10px 14px;
-            margin-bottom: 8px
-        }
-
-        .alert.med {
-            border-left-color: var(--saf)
-        }
-
-        .badge {
-            background: var(--bad);
-            color: #fff;
-            border-radius: 999px;
-            padding: 1px 8px;
-            font-size: 12px;
-            margin-left: 6px
-        }
-
-        .toast.urgent {
-            background: var(--bad);
-            bottom: auto;
-            top: 24px;
-            max-width: 430px;
-            cursor: pointer
-        }
     </style>
+</head>
 
 <body>
 
@@ -668,8 +674,6 @@
                     title="Optional: pretend today is this date"><button class="btn ghost" onclick="tick()">Run daily
                     check</button><button class="btn ghost" onclick="load()">Refresh</button><button class="btn"
                     onclick="openNew()">Add invoice</button></div>
-            invoice</button>
-        </div>
         </div>
         <div id="view"></div>
     </main>
@@ -681,10 +685,12 @@
     </div>
 
     <script>
-        var S = { secret: '', st: { debtors: [], invoices: [], messages: [] }, ev: [], view: 'overview', filter: 'all', cust: null, sim: null };
-        var NAV = [['overview', 'Overview'], ['invoices', 'Invoices'], ['customers', 'Customers'], ['activity', 'Activity'], ['simulator', 'Reply tester'], ['conversations', 'Conversations']];
-        var TITLES = { overview: ['Overview', 'Where your money stands today'], invoices: ['Invoices', 'Every bill and where it stands'], customers: ['Customers', 'Who owes you and how reliable they are'], activity: ['Activity', 'What your assistant did and heard'], simulator: ['Reply tester', 'Type a customer reply and see how DueDesk handles it'], conversations: ['Conversations', 'Every message between your customers and DueDesk'], };
+        var S = { secret: '', st: { debtors: [], invoices: [], messages: [] }, ev: [], view: 'overview', filter: 'all', cust: null, sim: null, convo: null, vres: null, pres: null };
+        var NAV = [['overview', 'Overview'], ['invoices', 'Invoices'], ['customers', 'Customers'], ['conversations', 'Conversations'], ['activity', 'Activity'], ['simulator', 'Reply tester']];
+        var TITLES = { overview: ['Overview', 'Where your money stands today'], invoices: ['Invoices', 'Every bill and where it stands'], customers: ['Customers', 'Who owes you and how reliable they are'], conversations: ['Conversations', 'Every message between your customers and DueDesk'], activity: ['Activity', 'What your assistant did and heard'], simulator: ['Reply tester', 'Type a customer reply and see how DueDesk handles it'], voice: ['Voice note', 'Speak as the customer and see how DueDesk handles it'], proof: ['Payment proof', 'A customer sends a payment screenshot for the owner to verify'] };
         var LABEL = { promised: 'Promised to pay', disputed: 'Disputed the bill', sensitive: 'Sensitive case, owner to contact', broken_promise: 'Promise broken', payment: 'Payment received', claims_paid: 'Says already paid', escalated: 'Unclear reply, owner to check', payment_proof: 'Payment proof received' };
+        var URG = { sensitive: 1, disputed: 1, claims_paid: 1, escalated: 1, broken_promise: 1, payment_proof: 1 };
+        var REC = null;
         var $ = function (i) { return document.getElementById(i) };
         function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] }) }
         function inr(n) { return 'Rs ' + Math.round(n).toLocaleString('en-IN') }
@@ -697,30 +703,6 @@
                 })
             })
         }
-        var URG = { sensitive: 1, disputed: 1, claims_paid: 1, escalated: 1, broken_promise: 1 };
-        function alerts() {
-            var out = [];
-            S.st.debtors.forEach(function (d) {
-                if (d.paused) {
-                    var ev = S.ev.filter(function (e) { return e.phone === d.phone && e.kind === 'sensitive' })[0];
-                    out.push({ phone: d.phone, paused: 1, sev: 'high', title: 'Calm mode: reminders paused for ' + d.name, why: 'The customer shared a personal emergency' + (ev ? ': "' + esc(ev.detail) + '"' : '') + '. The assistant has stopped chasing. Please contact them yourself.' })
-                }
-            });
-            S.st.invoices.forEach(function (i) {
-                var p = S.st.debtors.filter(function (d) { return d.phone === i.phone })[0]; if (p && p.paused) return;
-                if (i.status === 'disputed') out.push({ phone: i.phone, sev: 'med', title: nm(i.phone) + ' disputes ' + i.number, why: 'The customer says the bill is wrong. The assistant will not chase. Please check the invoice.' });
-                else if (i.status === 'claims_paid') out.push({ phone: i.phone, sev: 'med', title: nm(i.phone) + ' says ' + i.number + ' is already paid', why: 'Please verify the payment, then record it.' });
-                else if (i.status === 'escalated') out.push({ phone: i.phone, sev: 'med', title: nm(i.phone) + ' needs you on ' + i.number, why: 'The reply was unclear or too many promises were broken.' })
-            });
-            document.title = (out.length ? '(' + out.length + ') ' : '') + 'DueDesk'; return out
-        }
-        function badgeHtml() { var n = alerts().length; return n ? '<span class="badge">' + n + '</span>' : '' }
-        function vAlerts() {
-            var a = alerts(); if (!a.length) return '';
-            return '<div class="alerts"><div class="alerts-h"><b>' + a.length + (a.length > 1 ? ' items need' : ' item needs') + ' your attention.</b> The assistant is not handling these.</div>' + a.map(function (x) { return '<div class="alert ' + x.sev + '"><div><b>' + esc(x.title) + '</b><div class="sub">' + x.why + '</div></div><div style="white-space:nowrap"><button class="btn sm" onclick="openCust(\'' + esc(x.phone) + '\')">View account</button>' + (x.paused ? ' <button class="btn ghost sm" onclick="pause(\'' + esc(x.phone) + '\',false)">Resume reminders</button>' : '') + '</div></div>' }).join('') + '</div>'
-        }
-        function urgentToast(e) { var d = document.createElement('div'); d.className = 'toast urgent'; d.textContent = (e.kind === 'sensitive' ? 'Sensitive case: ' : 'Needs you: ') + nm(e.phone) + '. ' + (LABEL[e.kind] || e.kind) + (e.kind === 'sensitive' ? '. Reminders paused, please contact them yourself.' : '.'); d.onclick = function () { d.remove(); go('overview') }; document.body.appendChild(d); setTimeout(function () { d.remove() }, 20000) }
-        function notify() { var mx = 0, ne = []; S.ev.forEach(function (e) { if (e.id > mx) mx = e.id; if (S.seen !== undefined && e.id > S.seen && URG[e.kind]) ne.push(e) }); S.seen = Math.max(S.seen || 0, mx); ne.reverse().forEach(urgentToast) }
         function toast(m) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = m; document.body.appendChild(d); setTimeout(function () { d.remove() }, 3200) }
         function login() { S.secret = $('sec').value; api('/status').then(function () { try { sessionStorage.setItem('dd', S.secret) } catch (e) { } start() }).catch(function (e) { $('lerr').textContent = e.message }) }
         function start() { $('login').style.display = 'none'; load(); setInterval(load, 6000) }
@@ -743,6 +725,40 @@
             return '<div class="feed">' + l.map(function (e) { return '<div><b>' + esc(LABEL[e.kind] || e.kind) + '</b> from ' + esc(nm(e.phone)) + '<small>' + esc(e.detail) + ' (' + esc(e.ts) + ')</small></div>' }).join('') + '</div>'
         }
 
+        function alerts0() {
+            var out = [];
+            S.st.debtors.forEach(function (d) {
+                if (d.paused) {
+                    var ev = S.ev.filter(function (e) { return e.phone === d.phone && e.kind === 'sensitive' })[0];
+                    out.push({ phone: d.phone, paused: 1, sev: 'high', title: 'Calm mode: reminders paused for ' + d.name, why: 'The customer shared a personal emergency' + (ev ? ': "' + esc(ev.detail) + '"' : '') + '. The assistant has stopped chasing. Please contact them yourself.' })
+                }
+            });
+            S.st.invoices.forEach(function (i) {
+                var p = S.st.debtors.filter(function (d) { return d.phone === i.phone })[0]; if (p && p.paused) return;
+                if (i.status === 'disputed') out.push({ phone: i.phone, sev: 'med', title: nm(i.phone) + ' disputes ' + i.number, why: 'The customer says the bill is wrong. The assistant will not chase. Please check the invoice.' });
+                else if (i.status === 'claims_paid') out.push({ phone: i.phone, sev: 'med', title: nm(i.phone) + ' says ' + i.number + ' is already paid', why: 'Please verify the payment, then record it.' });
+                else if (i.status === 'escalated') out.push({ phone: i.phone, sev: 'med', title: nm(i.phone) + ' needs you on ' + i.number, why: 'The reply was unclear or too many promises were broken.' })
+            });
+            document.title = (out.length ? '(' + out.length + ') ' : '') + 'DueDesk'; return out
+        }
+        function badgeHtml() { var n = alerts().length; return n ? '<span class="badge">' + n + '</span>' : '' }
+        function loadDone(){try{return JSON.parse(localStorage.getItem('ddDone')||'{}')}catch(e){return {}}}
+        var DONE=loadDone(),CURA=[];
+        function saveDone(){try{localStorage.setItem('ddDone',JSON.stringify(DONE))}catch(e){}}
+        function akey(x){return x.phone+'|'+x.title}
+        function clearDone(p){Object.keys(DONE).forEach(function(k){if(k.indexOf(p+'|')===0)delete DONE[k]});saveDone()}
+        function alerts(){var out=alerts0().filter(function(x){return !DONE[akey(x)]});document.title=(out.length?'('+out.length+') ':'')+'DueDesk';return out}
+        function doneAlert(n){var x=CURA[n];if(!x)return;DONE[akey(x)]=1;saveDone();toast('Marked as handled');render()}
+        function vAlerts(){var a=alerts();CURA=a;if(!a.length)return '';
+         return '<div class="alerts"><div class="alerts-h"><b>'+a.length+(a.length>1?' items need':' item needs')+' your attention.</b> The assistant is not handling these.</div>'+a.map(function(x,n){return '<div class="alert '+x.sev+'"><div><b>'+esc(x.title)+'</b><div class="sub">'+x.why+'</div></div><div style="white-space:nowrap"><button class="btn sm" onclick="openCust(\''+esc(x.phone)+'\')">View account</button> <button class="btn ghost sm" onclick="doneAlert('+n+')">Done</button>'+(x.paused?' <button class="btn ghost sm" onclick="pause(\''+esc(x.phone)+'\',false)">Resume reminders</button>':'')+'</div></div>'}).join('')+'</div>'}
+        function urgentToast(e){var d=document.createElement('div');d.className='toast urgent';
+         d.innerHTML='<span></span><b style="float:right;cursor:pointer;margin-left:14px" title="Dismiss">&times;</b>';
+         d.firstChild.textContent=(e.kind==='sensitive'?'Sensitive case: ':'Needs you: ')+nm(e.phone)+'. '+(LABEL[e.kind]||e.kind)+(e.kind==='sensitive'?'. Reminders paused, please contact them yourself.':'.');
+         d.firstChild.onclick=function(){d.remove();go('overview')};
+         d.lastChild.onclick=function(ev){ev.stopPropagation();d.remove()};
+         document.body.appendChild(d);setTimeout(function(){d.remove()},20000)}
+        function notify() { var mx = 0, ne = []; S.ev.forEach(function (e) { if (e.id > mx) mx = e.id; if (S.seen !== undefined && e.id > S.seen && URG[e.kind]) ne.push(e) }); S.seen = Math.max(S.seen || 0, mx); ne.reverse().forEach(urgentToast) }
+
         function vOverview0() {
             var c = calc(), tot = c.owed + c.paid, pct = tot ? Math.round(c.paid / tot * 100) : 0;
             return '<div class="grid k4">' +
@@ -754,9 +770,8 @@
                 '<p class="sub">' + inr(c.paid) + ' collected of ' + inr(tot) + ' billed.</p>' +
                 '<h3 style="margin-top:24px">Customers to follow up</h3>' + custList(c.open) + '</div>' +
                 '<div class="card"><h3>Latest activity</h3>' + feed(S.ev.slice(0, 6)) + '<p><button class="btn ghost sm" onclick="go(\'activity\')">See all activity</button></p></div></div>'
-            function vOverview() { return vAlerts() + vOverview0() }
         }
-
+        function vOverview() { return vAlerts() + vOverview0() }
         function custList(open) {
             var seen = {}, out = ''; open.forEach(function (i) {
                 if (seen[i.phone]) return; seen[i.phone] = 1;
@@ -786,6 +801,20 @@
             }).join('') + '</div>'
         }
 
+        function openConvo(p) { S.convo = p; render() }
+        function vConvo() {
+            var by = {}; S.st.messages.forEach(function (m) { (by[m.phone] = by[m.phone] || []).push(m) });
+            var ph = Object.keys(by).sort(function (a, b) { return by[b][by[b].length - 1].id - by[a][by[a].length - 1].id });
+            if (!ph.length) return '<div class="card empty">No conversations yet. They appear when a customer replies.</div>';
+            if (!S.convo || !by[S.convo]) S.convo = ph[0];
+            var list = ph.map(function (p) {
+                var l = by[p], last = l[l.length - 1];
+                return '<div class="cust click card" tabindex="0" style="margin-bottom:8px;padding:10px 14px;' + (p === S.convo ? 'border-color:var(--teal);background:#f1f8f7' : '') + '" onclick="openConvo(\'' + esc(p) + '\')"><div class="av">' + esc(nm(p).charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(nm(p)) + '</b><div class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(last.body) + '</div></div></div>'
+            }).join('');
+            var thread = by[S.convo].map(function (m) { return '<div class="msg' + (m.direction === 'out' ? ' out' : '') + '">' + esc(m.body) + '<div class="sub" style="font-size:11px;margin-top:3px">' + (m.direction === 'out' ? 'DueDesk' : esc(nm(S.convo))) + '</div></div>' }).join('');
+            return '<div class="grid" style="grid-template-columns:300px 1fr"><div>' + list + '</div><div class="card" style="padding:0;overflow:hidden"><div style="background:var(--teal);color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center"><div><b>' + esc(nm(S.convo)) + '</b><div style="font-size:13px;opacity:.85">' + esc(S.convo) + '</div></div><button class="btn ghost sm" onclick="openCust(\'' + esc(S.convo) + '\')">View account</button></div><div id="thr" style="padding:16px;background:#eef2f1;min-height:420px;max-height:560px;overflow:auto">' + thread + '</div></div></div>'
+        }
+
         function vActivity() { return '<div class="card">' + feed(S.ev) + '</div>' }
 
         function vSim() {
@@ -797,11 +826,60 @@
         }
         function sim() { api('/webhook/whatsapp-action', { method: 'POST', body: JSON.stringify({ phone: $('sp').value, message: $('st').value }) }).then(function (r) { S.sim = r; load() }).catch(function (e) { toast(e.message) }) }
 
+        function mic() {
+            var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) { toast('Voice typing needs Chrome or Edge'); return }
+            if (REC) { REC.stop(); return }
+            REC = new SR(); REC.lang = $('vl').value; REC.interimResults = true; REC.continuous = false;
+            var base = $('vt').value;
+            REC.onresult = function (e) { var t = ''; for (var i = 0; i < e.results.length; i++)t += e.results[i][0].transcript; $('vt').value = (base ? base + ' ' : '') + t };
+            REC.onend = function () { REC = null; var b = $('mic'); if (b) { b.textContent = 'Start speaking'; b.classList.remove('rec') } };
+            REC.onerror = function (e) { toast('Mic problem: ' + e.error) };
+            REC.start(); $('mic').textContent = 'Listening... tap to stop'; $('mic').classList.add('rec')
+        }
+        function vVoice() {
+            var r = S.vres;
+            return '<div id="vc" class="card" style="max-width:640px"><p class="sub" style="margin-top:0">Speak as the customer. Your browser turns the speech into text, and DueDesk handles it like a WhatsApp reply.</p>' +
+                '<label for="vl">Language</label><select id="vl"><option value="hi-IN">Hindi</option><option value="en-IN">English (India)</option><option value="mr-IN">Marathi</option></select>' +
+                '<button id="mic" class="btn" onclick="mic()">Start speaking</button>' +
+                '<label for="vt" style="margin-top:14px">What the customer said (you can edit it)</label><input id="vt" placeholder="Friday tak dunga">' +
+                '<label for="vp">Customer phone (blank = your test number)</label><input id="vp" placeholder="91XXXXXXXXXX">' +
+                '<button class="btn" onclick="sendVoice()">Send voice note</button>' +
+                (r ? '<div class="bubble"><b>DueDesk replies:</b><br>' + esc(r.reply_text) + '</div><p class="sub">Heard: ' + esc(r.transcript) + '. Result: ' + esc(r.result) + (r.promise ? '. Promise date: ' + esc(r.promise) : '') + '</p>' : '') + '</div>'
+        }
+        function sendVoice() {
+            var t = $('vt').value.trim(); if (!t) { toast('Speak or type a message first'); return }
+            api('/voice-note', { method: 'POST', body: JSON.stringify({ phone: $('vp').value.replace(/\D/g, ''), transcript: t }) }).then(function (r) { S.vres = r; $('view').innerHTML = vVoice(); load() }).catch(function (e) { toast(e.message) })
+        }
+
+        function vProof() {
+            var r = S.pres;
+            return '<div id="pf" class="card" style="max-width:640px"><p class="sub" style="margin-top:0">A customer sends a payment screenshot. DueDesk logs it for the owner to verify. It never confirms a payment by itself.</p>' +
+                '<label for="pp">Customer phone (blank = your test number)</label><input id="pp" placeholder="91XXXXXXXXXX">' +
+                '<label for="pi">Invoice number</label><input id="pi" placeholder="INV-VOICE-1">' +
+                '<label for="pa">Amount paid (Rs)</label><input id="pa" type="number" placeholder="5000">' +
+                '<label for="pu">UTR or reference (optional)</label><input id="pu">' +
+                '<label for="pn">Note (optional)</label><input id="pn" placeholder="Paid by PhonePe">' +
+                '<label for="pg">Screenshot</label><input id="pg" type="file" accept="image/*">' +
+                '<button class="btn" onclick="sendProof()">Submit proof</button>' +
+                (r ? '<div class="bubble"><b>DueDesk replies:</b><br>' + esc(r.reply_text) + '</div><p class="sub">Logged: invoice ' + esc(r.invoice_number || 'unknown') + ', amount ' + esc(r.detected_amount == null ? 'not read' : r.detected_amount) + ', UTR ' + esc(r.detected_utr || 'none') + '. Status: ' + esc(r.status) + '.</p>' : '') + '</div>'
+        }
+        function sendProof() {
+            var fd = new FormData(); fd.append('phone', $('pp').value.replace(/\D/g, ''));
+            if ($('pi').value) fd.append('invoice_number', $('pi').value);
+            if ($('pa').value) fd.append('amount', $('pa').value);
+            if ($('pu').value) fd.append('utr', $('pu').value);
+            fd.append('note', $('pn').value);
+            var f = $('pg').files[0]; if (f) fd.append('screenshot', f);
+            fetch('/payment-proof', { method: 'POST', headers: { 'x-app-secret': S.secret }, body: fd }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Could not log the proof (' + r.status + ')'); return j }) }).then(function (r) { S.pres = r; $('view').innerHTML = vProof(); toast('Proof logged for the owner'); load() }).catch(function (e) { toast(e.message) })
+        }
+
         function render() {
             var t = TITLES[S.view]; $('ttl').textContent = t[0]; $('sub').textContent = t[1];
             $('nav').innerHTML = NAV.map(function (n) { return '<a tabindex="0" class="' + (S.view === n[0] ? 'on' : '') + '" onclick="go(\'' + n[0] + '\')">' + n[1] + (n[0] === 'overview' ? badgeHtml() : '') + '</a>' }).join('');
+            if ((S.view === 'voice' && $('vc')) || (S.view === 'proof' && $('pf'))) return;
             var a = document.activeElement; if (a && a.tagName === 'INPUT' && S.view === 'simulator') { var v = a.value, id = a.id; $('view').innerHTML = vSim(); $(id).value = v; $(id).focus(); return }
-            $('view').innerHTML = { overview: vOverview, invoices: vInvoices, customers: vCustomers, conversations: vConvo, activity: vActivity, simulator: vSim }[S.view](); var th = $('thr'); if (th) th.scrollTop = th.scrollHeight
+            $('view').innerHTML = { overview: vOverview, invoices: vInvoices, customers: vCustomers, conversations: vConvo, activity: vActivity, simulator: vSim, voice: vVoice, proof: vProof }[S.view](); var th = $('thr'); if (th) th.scrollTop = th.scrollHeight
         }
 
         function openCust(p) { S.cust = p; drawer() }
@@ -817,7 +895,7 @@
             $('dr').classList.add('open'); $('scrim').classList.add('on')
         }
         function pay(n, b) { api('/payment/' + encodeURIComponent(n) + '?amount=' + b, { method: 'POST' }).then(function () { toast('Payment recorded'); return load() }).then(drawer).catch(function (e) { toast(e.message); load().then(drawer) }) }
-        function pause(p, on) { api('/pause/' + encodeURIComponent(p) + '?on=' + on, { method: 'POST' }).then(function () { toast(on ? 'Reminders paused' : 'Reminders resumed'); return load() }).then(drawer).catch(function (e) { toast(e.message) }) }
+        function pause(p, on) { if (!on) clearDone(p); api('/pause/' + encodeURIComponent(p) + '?on=' + on, { method: 'POST' }).then(function () { toast(on ? 'Reminders paused' : 'Reminders resumed'); return load() }).then(drawer).catch(function (e) { toast(e.message) }) }
 
         function openNew() { $('mbox').innerHTML = '<h3>Add invoice</h3><label for="n1">Customer name</label><input id="n1"><label for="n2">WhatsApp number with country code</label><input id="n2" placeholder="91XXXXXXXXXX"><label for="n3">Invoice number</label><input id="n3"><label for="n4">Amount (Rs)</label><input id="n4" type="number"><label for="n5">Due date</label><input id="n5" type="date"><button class="btn" onclick="addInv()">Save invoice</button> <button class="btn ghost" onclick="$(\'modal\').classList.remove(\'on\')">Cancel</button>'; $('modal').classList.add('on') }
         function addInv() {
@@ -826,19 +904,6 @@
         }
 
         try { var k = sessionStorage.getItem('dd'); if (k) { S.secret = k; api('/status').then(start).catch(function () { }) } } catch (e) { }
-        function openConvo(p) { S.convo = p; render() }
-        function vConvo() {
-            var by = {}; S.st.messages.forEach(function (m) { (by[m.phone] = by[m.phone] || []).push(m) });
-            var ph = Object.keys(by).sort(function (a, b) { return by[b][by[b].length - 1].id - by[a][by[a].length - 1].id });
-            if (!ph.length) return '<div class="card empty">No conversations yet. They appear when a customer replies.</div>';
-            if (!S.convo || !by[S.convo]) S.convo = ph[0];
-            var list = ph.map(function (p) {
-                var l = by[p], last = l[l.length - 1];
-                return '<div class="cust click card" tabindex="0" style="margin-bottom:8px;padding:10px 14px;' + (p === S.convo ? 'border-color:var(--teal);background:#f1f8f7' : '') + '" onclick="openConvo(\'' + esc(p) + '\')"><div class="av">' + esc(nm(p).charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b>' + esc(nm(p)) + '</b><div class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(last.body) + '</div></div></div>'
-            }).join('');
-            var thread = by[S.convo].map(function (m) { return '<div class="msg' + (m.direction === 'out' ? ' out' : '') + '">' + esc(m.body) + '<div class="sub" style="font-size:11px;margin-top:3px">' + (m.direction === 'out' ? 'DueDesk' : esc(nm(S.convo))) + '</div></div>' }).join('');
-            return '<div class="grid" style="grid-template-columns:300px 1fr"><div>' + list + '</div><div class="card" style="padding:0;overflow:hidden"><div style="background:var(--teal);color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center"><div><b>' + esc(nm(S.convo)) + '</b><div style="font-size:13px;opacity:.85">' + esc(S.convo) + '</div></div><button class="btn ghost sm" onclick="openCust(\'' + esc(S.convo) + '\')">View account</button></div><div id="thr" style="padding:16px;background:#eef2f1;min-height:420px;max-height:560px;overflow:auto">' + thread + '</div></div></div>'
-        }
     </script>
 </body>
 
