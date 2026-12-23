@@ -10,6 +10,15 @@ Built for the **Kipps.AI Developer Hackathon, Season 2 (Build for New Age India)
 
 **Problem Statement:** Small shops and traders across India lose time and cash chasing late payments. Owners send the same reminder again and again, forget who promised what, and risk upsetting a customer who is going through a genuinely bad time (illness, a death in the family). Existing collection tools blast reminders and do not read the replies, so every promise and every dispute ends up in the owner's head or a paper notebook.
 
+### 📉 Why this problem matters
+
+- **The law already says 45 days.** Under Section 15 of the MSMED Act, 2006, buyers must pay micro and small suppliers within the agreed time, at most 45 days (15 days if nothing is agreed in writing). Late payment attracts compound interest at three times the RBI bank rate. ([PIB: MSMED Act payment protection](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/may/doc2026514869801.pdf))
+- **Tax rules now back it up.** Section 43B(h) of the Income Tax Act lets a buyer deduct purchases from small suppliers only when they pay within that limit. ([ICAI Chartered Accountant Journal](https://cajournal.icai.org/article-details/unlocking-msme-liquidity-through-reforms))
+- **The problem is still large.** The Economic Survey 2025-26 estimates about ₹8.1 lakh crore locked in delayed payments to MSMEs, and a Rajya Sabha committee called delayed payments one of the most critical structural challenges for the sector. ([PIB: Rajya Sabha committee report](https://pib.gov.in/PressReleasePage.aspx?PRID=2238242))
+- **Claims pile up.** As of 14 August 2026, MSME Samadhaan showed 2,56,892 applications worth ₹55,244 crore, with ₹20,979 crore still pending. ([The Tribune, citing Crisil Intelligence](https://www.tribuneindia.com/news/business/msme-bill-could-be-an-ibc-moment-for-delayed-payments-if-implemented-well-crisil-intelligence/))
+- **The government is acting.** Parliament passed the MSMED (Amendment) Bill in August 2026 to address delayed payments, and new cases must be filed on the MSME ODR portal. ([PIB factsheet](https://pib.gov.in/FactsheetDetails.aspx?Id=150826))
+- **Where DueDesk fits.** These tools help after a payment is long overdue. DueDesk works earlier, with polite follow-ups and promise tracking, so fewer invoices reach a dispute.
+
 **Solution:** DueDesk is a WhatsApp-first collections assistant built on Kipps.AI. It stores every invoice, sends reminders in a tone that matches the customer's payment history, and reads each reply with a Hindi and Hinglish aware classifier. Promises are saved with their dates and checked later. Disputes and unclear replies are flagged for the owner. A sensitive reply (for example a hospital or bereavement message) pauses reminders and raises a red alert, so the owner never assumes the agent is still handling it. Owners watch everything on a clean dashboard with customers, invoices, live conversations and alerts.
 
 ---
