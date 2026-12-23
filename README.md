@@ -305,6 +305,7 @@ In the agent's settings, switch on **Voice notes support** so voice notes are tr
 | Kipps feature | How this project uses it |
 |---|---|
 | **WhatsApp Agent** (`MSME Payment Helper`) | Talks to customers in Hindi, Hinglish or English. Its `whatsapp_action` API function sends each reply to the backend, and the agent says back the `reply_text` it receives. |
+| **Voice Agent** (`msme-payment-reminder`) | A Hindi voice agent answers calls to a Kipps number. It calls the same `whatsapp_action` backend function, so promises made by phone appear on the dashboard. |
 | **Voice notes support** | The agent's model transcribes customer voice notes, and the transcript goes through the same function. |
 | **Contacts (CMS)** | Every customer added in DueDesk is synced to Kipps Contacts through the Kipps API with an `Api-Key` header. |
 | **Inbox** | Shows each conversation and every function call so a human can step in. |
